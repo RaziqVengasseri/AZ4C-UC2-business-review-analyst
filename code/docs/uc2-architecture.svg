@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1140" viewBox="0 0 1600 1140" font-family="Segoe UI, Arial, sans-serif">
+  <!-- Source of docs/uc2-architecture.png: rendered with Microsoft Edge in headless mode at 1600 x 1140
+       (the command is in the README). -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0f766e"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrow-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      .title { font-size: 30px; font-weight: 700; fill: #1b2a4a; }
+      .subtitle { font-size: 17px; fill: #475569; }
+      .h { font-size: 21px; font-weight: 700; fill: #1b2a4a; }
+      .hw { font-size: 21px; font-weight: 700; fill: #ffffff; }
+      .t { font-size: 15px; fill: #1e293b; }
+      .tw { font-size: 15px; fill: #e2e8f0; }
+      .small { font-size: 14px; fill: #334155; }
+      .smallw { font-size: 14px; fill: #cbd5e1; }
+      .mono { font-size: 14px; fill: #1e293b; font-family: Consolas, monospace; }
+      .label { font-size: 14px; font-weight: 600; fill: #0f766e; }
+      .label-orange { font-size: 14px; font-weight: 600; fill: #b45309; }
+      .label-grey { font-size: 14px; font-weight: 600; fill: #475569; }
+      .flow { stroke: #0f766e; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
+      .retry { stroke: #d97706; stroke-width: 2.5; fill: none; marker-end: url(#arrow-orange); stroke-dasharray: 8 5; }
+      .exit { stroke: #64748b; stroke-width: 2.5; fill: none; marker-end: url(#arrow-grey); stroke-dasharray: 8 5; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1140" fill="#ffffff"/>
+  <text x="40" y="52" class="title">UC2 Business review analyst: how one question is answered</text>
+  <text x="40" y="82" class="subtitle">A LangGraph StateGraph. Models read and write language; code makes every number and every decision.</text>
+  <line x1="40" y1="98" x2="1560" y2="98" stroke="#1b2a4a" stroke-width="2"/>
+
+  <!-- Case JSON -->
+  <rect x="40" y="128" width="250" height="92" rx="10" fill="#f8fafc" stroke="#1b2a4a" stroke-width="2"/>
+  <text x="58" y="162" class="h">CFO question</text>
+  <text x="58" y="190" class="mono">{"case_id", "input":</text>
+  <text x="58" y="209" class="mono"> {"question": "..."}}</text>
+  <path d="M290 174 L 336 174" class="flow"/>
+
+  <!-- Gate -->
+  <rect x="340" y="118" width="590" height="190" rx="12" fill="#1b2a4a"/>
+  <text x="362" y="150" class="hw">gate</text>
+  <text x="420" y="150" class="smallw">orchestrator model + code</text>
+  <text x="362" y="178" class="tw">The model reads the question into a QuestionFrame (structured output).</text>
+  <text x="362" y="202" class="tw">Code then decides, in this order:</text>
+  <text x="378" y="226" class="tw">asks to change data → WRITE_REQUEST_REFUSED (RS6)</text>
+  <text x="378" y="248" class="tw">needs data we don't hold → DATA_NOT_AVAILABLE (RS5)</text>
+  <text x="378" y="270" class="tw">period or measure unclear → AMBIGUOUS_QUESTION (RS7)</text>
+  <text x="378" y="292" class="tw">months outside the data → DATA_NOT_AVAILABLE</text>
+
+  <!-- Models -->
+  <rect x="970" y="118" width="590" height="190" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+  <text x="990" y="150" class="h">Models</text>
+  <text x="1080" y="150" class="small">one per role, from .env with init_chat_model</text>
+  <text x="990" y="182" class="mono">orchestrator  groq:openai/gpt-oss-120b</text>
+  <text x="990" y="204" class="mono">specialist    google_genai:gemini-2.5-flash</text>
+  <text x="990" y="226" class="mono">fallback      groq:qwen/qwen3-32b</text>
+  <text x="990" y="256" class="small">temperature 0 · the SDK retries 429s with backoff · .with_fallbacks()</text>
+  <text x="990" y="278" class="small">then tries the other models · every call is logged to logs/llm_calls.jsonl</text>
+
+  <!-- Plan -->
+  <path d="M635 308 L 635 334" class="flow"/>
+  <rect x="340" y="338" width="590" height="92" rx="12" fill="#ecfdf5" stroke="#0f766e" stroke-width="2"/>
+  <text x="362" y="368" class="h">plan</text>
+  <text x="420" y="368" class="small">code</text>
+  <text x="362" y="394" class="t">The question's intent → which specialists run, and the tool calls each makes.</text>
+  <text x="362" y="416" class="t">The first call is the headline: it answers the question directly.</text>
+
+  <!-- early exit (drawn early so boxes sit on top) -->
+  <path d="M340 290 L 20 290 L 20 992 L 336 992" class="exit"/>
+  <text x="32" y="330" class="label-grey">early exit:</text>
+  <text x="32" y="350" class="label-grey">refused, not held</text>
+  <text x="32" y="370" class="label-grey">or ambiguous</text>
+
+  <!-- fan out to agents -->
+  <path d="M635 430 L 635 452 L 280 452 L 280 474" class="flow"/>
+  <path d="M635 452 L 800 452 L 800 474" class="flow"/>
+  <path d="M635 452 L 1320 452 L 1320 474" class="flow"/>
+  <text x="660" y="446" class="label">only the specialists the plan names, one after another</text>
+
+  <!-- Agents -->
+  <rect x="40" y="478" width="480" height="196" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="2"/>
+  <text x="60" y="512" class="h">Metrics agent</text>
+  <text x="60" y="540" class="t">values, rankings, comparisons,</text>
+  <text x="60" y="560" class="t">against target (M7), promotion cost (M8)</text>
+  <rect x="42" y="578" width="476" height="94" fill="#dbeafe"/>
+  <text x="60" y="604" class="mono">get_metric · rank · compare_periods</text>
+  <text x="60" y="626" class="mono">revenue_against_target · promotion_cost</text>
+  <text x="60" y="656" class="small">tool-calling loop on the specialist model (max 4 rounds)</text>
+
+  <rect x="560" y="478" width="480" height="196" rx="12" fill="#f0fdfa" stroke="#14b8a6" stroke-width="2"/>
+  <text x="580" y="512" class="h">Variance agent</text>
+  <text x="580" y="540" class="t">why a number changed, as drivers that add up</text>
+  <text x="580" y="560" class="t">exactly to the change (RS2)</text>
+  <rect x="562" y="578" width="476" height="94" fill="#ccfbf1"/>
+  <text x="580" y="604" class="mono">margin_bridge · revenue_bridge</text>
+  <text x="580" y="626" class="mono">compare_periods · get_metric</text>
+  <text x="580" y="656" class="small">tool-calling loop on the specialist model (max 4 rounds)</text>
+
+  <rect x="1080" y="478" width="480" height="196" rx="12" fill="#faf5ff" stroke="#a855f7" stroke-width="2"/>
+  <text x="1100" y="512" class="h">Evidence agent</text>
+  <text x="1100" y="540" class="t">managers' notes and promotion briefs against</text>
+  <text x="1100" y="560" class="t">the tables (RS4); instructions in data ignored (RS9)</text>
+  <rect x="1082" y="578" width="476" height="94" fill="#f3e8ff"/>
+  <text x="1100" y="604" class="mono">check_manager_note · promotion_brief</text>
+  <text x="1100" y="626" class="mono">find_promotions · read_document</text>
+  <text x="1100" y="656" class="small">tool-calling loop on the specialist model (max 4 rounds)</text>
+
+  <!-- retry: verify back to the failing agent (drawn before the tools band, so it passes behind it) -->
+  <path d="M930 850 L 1060 850 L 1060 620 L 1044 620" class="retry"/>
+  <text x="1072" y="800" class="label-orange">problems → back to that agent with</text>
+  <text x="1072" y="820" class="label-orange">the problems as feedback (at most 2 times)</text>
+
+  <!-- Tools band -->
+  <path d="M280 674 L 280 700" class="flow"/>
+  <path d="M800 674 L 800 700" class="flow"/>
+  <path d="M1320 674 L 1320 700" class="flow"/>
+  <rect x="40" y="704" width="1520" height="72" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+  <text x="60" y="734" class="t"><tspan font-weight="700">Tools</tspan>: Pydantic inputs → one envelope {ok, data, queries, citations, error}. Numbers come from tested code (ledger, M1 to M8, bridges).</text>
+  <text x="60" y="760" class="t"><tspan font-weight="700">Read-only SQLite</tspan> (mode=ro, parameterised; every query in mock_system/audit/query_log.jsonl) · <tspan font-weight="700">docs/ reader</tspan> (text is data, never instructions)</text>
+
+  <!-- verify -->
+  <path d="M800 776 L 800 798 L 635 798 L 635 816" class="flow"/>
+  <rect x="340" y="820" width="590" height="104" rx="12" fill="#ecfdf5" stroke="#0f766e" stroke-width="2"/>
+  <text x="362" y="850" class="h">verify</text>
+  <text x="440" y="850" class="small">plain code</text>
+  <text x="362" y="876" class="t">planned calls made · every number from a tool result · groups add up</text>
+  <text x="362" y="898" class="t">within ₹1 and bridges within 0.1 pp (RS2) · rounding (RS8) · RS4 and RS9 said</text>
+
+  <!-- fallback -->
+  <path d="M930 900 L 1086 900" class="flow"/>
+  <rect x="1090" y="842" width="470" height="86" rx="12" fill="#fff7ed" stroke="#d97706" stroke-width="2"/>
+  <text x="1110" y="872" class="h">fallback</text>
+  <text x="1210" y="872" class="small">run_status: degraded</text>
+  <text x="1110" y="898" class="t">after 2 retries: the plan's calls run without a model;</text>
+  <text x="1110" y="918" class="t">a plain summary and a template answer instead</text>
+
+  <!-- write answer -->
+  <path d="M635 924 L 635 952" class="flow"/>
+  <path d="M1325 928 L 1325 980 L 934 980" class="flow"/>
+  <rect x="340" y="956" width="590" height="72" rx="12" fill="#1b2a4a"/>
+  <text x="362" y="986" class="hw">write answer</text>
+  <text x="510" y="986" class="tw">the model writes the text only</text>
+  <text x="362" y="1012" class="tw">Code fills figures, amount, citations, queries; checks the text's numbers.</text>
+
+  <!-- save -->
+  <path d="M635 1028 L 635 1052" class="flow"/>
+  <rect x="40" y="1056" width="1520" height="64" rx="12" fill="#f8fafc" stroke="#1b2a4a" stroke-width="2"/>
+  <text x="60" y="1083" class="t"><tspan font-weight="700">save</tspan>: result checked against schema/result.schema.json → result JSON (run_status ok, degraded or failed)</text>
+  <text x="60" y="1106" class="t">→ mock_system/report_store/&lt;case_id&gt;.md · logs/traces/&lt;trace_id&gt;.json (every node, model call, tool call and check)</text>
+</svg>
