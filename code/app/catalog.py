@@ -26,7 +26,8 @@ NOT_HELD = {
 NOT_HELD_WORDS = {
     "salesperson": r"\bsales ?(person|persons|people|rep|reps|representatives?|executives?|man|men)\b"
                    r"|\bsalesmen\b|\baccount managers?\b",
-    "marketing spend": r"\bmarketing\b|\badvertis|\bad spend\b|\bmedia spend\b",
+    "marketing spend": r"\bmarketing (spend|budget|costs?|expenses?)\b|\bspen[dt] on marketing\b"
+                       r"|\badvertis(ing|ement)|\bad spend\b|\bmedia spend\b",
     "location below region": r"\b(city|cities|state-wise|by state|per state|district|pin ?code|by store|"
                              r"per store|store-level)\b",
     "forecast": r"\bforecast|\bprojection|\bpredict",

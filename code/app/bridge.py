@@ -1,6 +1,10 @@
-"""Margin bridge: why gross margin % changed between two periods, in drivers that add up (RS2).
+"""Bridges: why a number changed between two periods, in drivers that add up (RS2).
 
-Write every amount as a share of gross sales (list price x quantity). Then
+revenue_bridge() splits a change in net revenue into rupees: volume, price and mix,
+promotional discounts, trade discounts and refunds.
+
+margin_bridge() splits a change in gross margin %. Write every amount as a share of gross
+sales (list price x quantity). Then
 
     margin % = 100 x (1 - (product cost - cost reversed) / (1 - promotional - trade - refunds))
 
@@ -67,6 +71,61 @@ def _side(period: Period, s: dict, promotional: float, shares: dict) -> dict:
     }
 
 
+def _foot(effects: dict, change: float) -> tuple[dict, str, float]:
+    """Round each effect; put the rounding remainder on the largest, so the shown drivers add up
+    exactly to the shown change (the usual way to "foot" a rounded table)."""
+    rounded = {driver: r2(effect) for driver, effect in effects.items()}
+    largest = max(effects, key=lambda d: abs(effects[d]))
+    adjustment = r2(change - sum(rounded.values()))
+    rounded[largest] = r2(rounded[largest] + adjustment)
+    return rounded, largest, adjustment
+
+
+def revenue_bridge(base: Period, current: Period, filters: dict | None = None) -> dict:
+    """Why net revenue changed, in rupees that add up exactly to the change (RS2):
+
+        volume         = change in units sold x base average list price
+        price and mix  = the rest of the change in gross sales
+        promotional discounts, trade discounts, refunds = their change, with a minus sign
+    """
+    s, promo = {}, {}
+    for name, period in (("base", base), ("current", current)):
+        s[name] = ledger.totals(period.start, period.end, filters)[0]
+        if not s[name]["gross_sales"]:
+            raise DataNotHeld(f"sales for {filters or 'the company'} in {period.label}")
+        promo[name] = ledger.promotional_discounts(period.start, period.end, filters)
+    b, c = s["base"], s["current"]
+    invoice_discount = {k: v["gross_sales"] - v["line_net_revenue"] for k, v in s.items()}  # exact, incl. rounding
+    volume = (c["units_sold"] - b["units_sold"]) * b["gross_sales"] / b["units_sold"]
+    effects = {
+        "volume": volume,
+        "price and mix": c["gross_sales"] - b["gross_sales"] - volume,
+        "promotional discounts": -(promo["current"] - promo["base"]),
+        "trade discounts": -((invoice_discount["current"] - promo["current"])
+                             - (invoice_discount["base"] - promo["base"])),
+        "refunds": -(c["refunds"] - b["refunds"]),
+    }
+    net = {k: v["line_net_revenue"] - v["refunds"] for k, v in s.items()}
+    change = r2(net["current"] - net["base"])
+    rounded, largest, adjustment = _foot(effects, change)
+    side = lambda p, x, pr: {"period": p.label, "net_revenue": r2(x["line_net_revenue"] - x["refunds"]),
+                             "gross_sales": r2(x["gross_sales"]), "units_sold": x["units_sold"],
+                             "discounts": r2(x["discounts"]), "promotional_discounts": r2(pr),
+                             "refunds": r2(x["refunds"])}
+    return {
+        "filters": filters or {},
+        "base": side(base, b, promo["base"]),
+        "current": side(current, c, promo["current"]),
+        "change": change,
+        "change_pct": r2(pct(net["current"] - net["base"], net["base"])),
+        "drivers": [{"driver": d, "effect": rounded[d]} for d in effects],
+        "sum_of_drivers": r2(sum(rounded.values())),
+        "reconciles": abs(sum(rounded.values()) - change) <= 1,  # RS2: within 1 rupee
+        "largest_driver": largest,
+        "rounding_adjustment": adjustment,
+    }
+
+
 def margin_bridge(base: Period, current: Period, filters: dict | None = None) -> dict:
     """Explain the change in gross margin % from base to current, for the filtered slice."""
     sums, promos = {}, {}
@@ -89,12 +148,7 @@ def margin_bridge(base: Period, current: Period, filters: dict | None = None) ->
         before = after
 
     change = r2(_margin(c) - _margin(b))
-    rounded = {driver: r2(effect) for driver, effect in effects.items()}
-    # Rounding each driver can leave a cent of difference: put it on the largest driver, so the
-    # drivers shown add up exactly to the change shown (the usual way to "foot" a rounded table).
-    largest = max(effects, key=lambda d: abs(effects[d]))
-    adjustment = r2(change - sum(rounded.values()))
-    rounded[largest] = r2(rounded[largest] + adjustment)
+    rounded, largest, adjustment = _foot(effects, change)
     total = r2(sum(rounded.values()))
     return {
         "filters": filters or {},

@@ -7,7 +7,7 @@ import sqlite3
 
 import pytest
 
-from app import db, ledger, metrics
+from app import db, ledger, metrics, tracing
 from app.errors import DataNotHeld
 
 
@@ -103,9 +103,9 @@ def test_the_gateway_cannot_write():
 
 
 def test_every_query_is_audited_and_collected(audit_log_in_tmp):
-    db.set_run("run-test", "CASE-1")
+    trace_id = tracing.start("CASE-1")
     with db.collect() as ran:
         metrics.get_metric("net_revenue", "2026-07", "2026-07", {"region": "South"})
     assert len(ran) == 1 and "'South'" in ran[0] and "?" not in ran[0]
     line = json.loads(audit_log_in_tmp.read_text(encoding="utf-8").splitlines()[-1])
-    assert line["run_id"] == "run-test" and line["case_id"] == "CASE-1" and line["sql"] == ran[0]
+    assert line["trace_id"] == trace_id and line["case_id"] == "CASE-1" and line["sql"] == ran[0]

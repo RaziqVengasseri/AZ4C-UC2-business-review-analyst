@@ -6,6 +6,11 @@ It is read on every call, so a test or a shell can point the app at another copy
 import os
 from pathlib import Path
 
+# No cloud service except the model APIs: LangChain's tracing to LangSmith stays off,
+# even if the shell has it switched on.
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
 CODE_DIR = Path(__file__).resolve().parent.parent  # .../code
 REPO_DIR = CODE_DIR.parent  # the repository root
 MOCK_SYSTEM = REPO_DIR / "mock_system"  # the only place the app writes business output

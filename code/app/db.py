@@ -14,17 +14,11 @@ import time
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 
-from . import config
+from . import config, tracing
 
 AUDIT_LOG = config.MOCK_SYSTEM / "audit" / "query_log.jsonl"
 
-_run = {"run_id": "", "case_id": ""}  # which run the audit lines belong to
 _collectors: list[list[str]] = []  # open collect() blocks; each gets the text of every query
-
-
-def set_run(run_id: str, case_id: str) -> None:
-    """Tag the audit lines that follow with this run."""
-    _run.update(run_id=run_id, case_id=case_id)
 
 
 @contextmanager
@@ -61,12 +55,13 @@ def query(sql: str, params: tuple | list = (), purpose: str = "") -> list[dict]:
     with closing(connect()) as con:
         rows = [dict(row) for row in con.execute(sql, list(params))]
     text = as_text(sql, params)
+    tracing.current["queries"].append(text)
     for ran in _collectors:
         ran.append(text)
     _audit({
         "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "run_id": _run["run_id"],
-        "case_id": _run["case_id"],
+        "trace_id": tracing.current["trace_id"],
+        "case_id": tracing.current["case_id"],
         "purpose": purpose,
         "sql": text,
         "rows": len(rows),
