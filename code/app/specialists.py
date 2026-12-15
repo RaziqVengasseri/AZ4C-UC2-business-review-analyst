@@ -34,7 +34,7 @@ def run(name: str, step: Step, feedback: str | None = None) -> dict:
         reply = model.invoke(messages, config={"metadata": {"node": name}})
         messages.append(reply)
         if not reply.tool_calls:
-            return {"summary": _text(reply.content), "results": results, "source": "model"}
+            return {"summary": llm.text_of(reply), "results": results, "source": "model"}
         for tc in reply.tool_calls:
             if tc["name"] in allowed:
                 envelope = tools.call(tc["name"], tc["args"])
@@ -58,13 +58,6 @@ def _record(results: list, specialist: str, tool: str, args: dict, envelope: dic
     results.append({"tool": tool, "args": args, "envelope": envelope})
     tracing.event("tool_call", specialist=specialist, tool=tool, args=args, ok=envelope["ok"],
                   error=envelope["error"], queries=len(envelope["queries"]))
-
-
-def _text(content) -> str:
-    """A reply's text (some models return a list of parts)."""
-    if isinstance(content, list):
-        return " ".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content).strip()
-    return str(content).strip()
 
 
 def summarise(results: list) -> str:

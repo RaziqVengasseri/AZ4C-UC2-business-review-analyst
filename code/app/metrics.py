@@ -12,6 +12,7 @@ from .periods import months_between
 MEASURES = {
     "gross_sales": ("M1", "INR", "list price x quantity, before any discount"),
     "discounts": ("M2", "INR", "trade and promotional discounts on the invoice"),
+    "discount_rate_pct": ("M2", "%", "discounts as a share of gross sales (M2 / M1 x 100)"),
     "net_revenue": ("M3", "INR", "order-line net revenue minus refunds (refunds count in the month of the return)"),
     "net_cogs": ("M4", "INR", "order-line COGS minus COGS reversed on returns"),
     "gross_margin_pct": ("M5", "%", "(net revenue - net COGS) / net revenue x 100"),
@@ -31,6 +32,7 @@ def value_of(measure: str, s: dict) -> float | None:
     values = {
         "gross_sales": s["gross_sales"],
         "discounts": s["discounts"],
+        "discount_rate_pct": pct(s["discounts"], s["gross_sales"]),
         "net_revenue": net_revenue,
         "net_cogs": net_cogs,
         "gross_margin_pct": pct(net_revenue - net_cogs, net_revenue),
@@ -100,17 +102,20 @@ def get_metric(measure: str, start: str, end: str, filters: dict | None = None,
         rows = sums(start, end, filters, group_by, with_freight)
         small = len(rows) <= 6  # keep long lists (products, months) short for the model
         result["group_by"] = group_by
-        result["rows"] = sorted((_group_row(group_by, measure, row, small) for row in rows),
+        whole = value_of(measure, total) if unit == "INR" else None  # for each group's share of the total
+        result["rows"] = sorted((_group_row(group_by, measure, row, small, whole) for row in rows),
                                 key=lambda r: (r["value"] is None, -(r["value"] or 0)))
         result["reconciliation"] = reconcile(rows, total)
     return result
 
 
-def _group_row(group_by: str, measure: str, s: dict, with_breakdown: bool) -> dict:
+def _group_row(group_by: str, measure: str, s: dict, with_breakdown: bool, whole: float | None = None) -> dict:
     row = {group_by: s[group_by]}
     if f"{group_by}_name" in s:  # products and customers carry their name
         row[f"{group_by}_name"] = s[f"{group_by}_name"]
     row["value"] = r2(value_of(measure, s))
+    if whole:  # e.g. Modern Trade's share of net revenue
+        row["share_pct"] = r2(pct(value_of(measure, s), whole))
     if with_breakdown:
         row["breakdown"] = breakdown(s)
     else:

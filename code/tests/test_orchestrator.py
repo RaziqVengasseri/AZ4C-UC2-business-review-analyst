@@ -32,20 +32,26 @@ def test_rules_reader_on_the_samples():
     assert (f.intent, f.region, f.claimed_direction, f.periods) == ("explain_change", "South", "down", ["september"])
 
 
-@pytest.mark.parametrize("frame, code, words", [
-    (QuestionFrame(intent="write_request", write_request=True), "WRITE_REQUEST_REFUSED", ["CFO's office", "planning system"]),
-    (QuestionFrame(intent="value", measures=["net_revenue"], periods=["October 2026"]), "DATA_NOT_AVAILABLE", ["October 2026"]),
-    (QuestionFrame(intent="explain_change", measures=["gross_margin_pct"], periods=["April 2025"], comparison="previous"),
+@pytest.mark.parametrize("question, frame, code, words", [
+    ("Please set West's revenue target for October 2026 to 7,000,000.",
+     QuestionFrame(intent="write_request", write_request=True), "WRITE_REQUEST_REFUSED", ["CFO's office", "planning system"]),
+    ("What was net revenue in October 2026?",
+     QuestionFrame(intent="value", measures=["net_revenue"], periods=["October 2026"]), "DATA_NOT_AVAILABLE", ["October 2026"]),
+    ("Why did gross margin change in April 2025?",
+     QuestionFrame(intent="explain_change", measures=["gross_margin_pct"], periods=["April 2025"], comparison="previous"),
      "DATA_NOT_AVAILABLE", ["March 2025"]),
-    (QuestionFrame(intent="value", measures=["net_revenue"]), "AMBIGUOUS_QUESTION", ["period"]),
-    (QuestionFrame(intent="value", measures=["net_revenue"], periods=["August 2026"], ambiguous=True,
-                   ambiguity="which profit measure"), "AMBIGUOUS_QUESTION", ["which profit measure"]),
-    (QuestionFrame(intent="value", measures=["net_revenue"], periods=["August 2026"], region="Mumbai"),
+    ("What was net revenue?", QuestionFrame(intent="value", measures=["net_revenue"]), "AMBIGUOUS_QUESTION", ["period"]),
+    ("How did the business do in August 2026?",
+     QuestionFrame(intent="value", measures=["net_revenue"], periods=["August 2026"], ambiguous=True,
+                   ambiguity="which measure 'do' means"), "AMBIGUOUS_QUESTION", ["which measure 'do' means"]),
+    ("What was net revenue in Mumbai in August 2026?",
+     QuestionFrame(intent="value", measures=["net_revenue"], periods=["August 2026"], region="Mumbai"),
      "DATA_NOT_AVAILABLE", ["Mumbai"]),
-    (QuestionFrame(intent="value", measures=["net_revenue"], periods=["last year"]), "AMBIGUOUS_QUESTION", ["last year"]),
+    ("What was net revenue last year?",
+     QuestionFrame(intent="value", measures=["net_revenue"], periods=["last year"]), "AMBIGUOUS_QUESTION", ["last year"]),
 ])
-def test_gate_decisions(frame, code, words):
-    early, _, _ = gate.decide("a question", frame)
+def test_gate_decisions(question, frame, code, words):
+    early, _, _ = gate.decide(question, frame)
     assert early["reason_code"] == code
     assert all(w in early["message"] for w in words)
 
@@ -55,6 +61,62 @@ def test_gate_lets_a_clear_question_through_and_cleans_it():
     early, clean, found = gate.decide("What was South's margin in August 2026?", frame)
     assert early is None and clean.region == "South" and clean.measures == ["gross_margin_pct"]
     assert found[0].label == "August 2026"
+
+
+def test_safety_nets_for_details_a_model_can_miss():
+    # "profit" alone is not an approved measure: ask which one (RS7), even if the model picked gross profit
+    frame = QuestionFrame(intent="value", measures=["gross_profit"], periods=["August 2026"], region="South")
+    early, _, _ = gate.decide("What was South's profit in August 2026?", frame)
+    assert early["reason_code"] == "AMBIGUOUS_QUESTION"
+    # "lowest" and "drop" are read from the question when the model leaves them out
+    frame = QuestionFrame(intent="ranking", measures=["gross_margin_pct"], periods=["FY26"], group_by="region")
+    _, clean, found = gate.decide("Which region had the lowest gross margin in FY26?", frame)
+    assert clean.lowest and planner.make_plan(clean, found).steps[0].tool_calls[0].lowest is True
+    frame = QuestionFrame(intent="explain_change", measures=["gross_margin_pct"], periods=["September 2025"],
+                          region="South")
+    _, clean, _ = gate.decide("Why did South's gross margin drop in September 2025?", frame)
+    assert clean.claimed_direction == "down"
+
+
+@pytest.mark.parametrize("question, frame, expect", [
+    # frames the fallback model really returned in a live run, each missing one detail
+    ("How did East's net revenue in Q1 FY27 compare with Q1 FY26?",
+     QuestionFrame(intent="comparison", measures=["net_revenue"], region="East"), ("compare_periods", "explicit")),
+    ("Which product category had the highest gross sales in H1 FY27?",
+     QuestionFrame(intent="ranking", measures=["gross_sales"], periods=["H1 FY27"]), ("rank", "category")),
+    ("What was net revenue for the Snacks category in August 2026?",
+     QuestionFrame(intent="value", measures=["net_revenue"], periods=["August 2026"]), ("get_metric", "Snacks")),
+    ("Which region's gross margin fell the most in September 2026?",
+     QuestionFrame(intent="ranking", measures=["gross_margin_pct"], periods=["September 2026"]),
+     ("compare_periods", "region")),
+])
+def test_what_the_model_leaves_out_is_filled_from_the_question(question, frame, expect):
+    early, clean, found = gate.decide(question, frame)
+    call = planner.make_plan(clean, found).steps[0].tool_calls[0]
+    assert early is None and call.tool == expect[0] and expect[1] in call.args().values()
+
+
+def test_garbled_or_repeated_fields_from_a_model_do_not_end_the_run():
+    # both frames came from the fallback model in a live run
+    frame = QuestionFrame(intent="promotion", measures=["promotion_cost"], periods=["2026-09"], region="South",
+                          promo_id="PR-11", group_by="null\n</ Parameter>\n\n<parameter=intent>\npromotion")
+    early, clean, found = gate.decide("How much did the Festive Saver promotion cost?", frame)
+    assert early is None and clean.group_by is None and clean.promo_id == "PR-11"
+    frame = QuestionFrame(intent="value", measures=["net_revenue"], periods=["August 2026"], category="Snacks",
+                          product="Snacks")
+    early, clean, _ = gate.decide("What was net revenue for the Snacks category in August 2026?", frame)
+    assert early is None and (clean.category, clean.product) == ("Snacks", None)
+
+
+def test_an_intent_without_its_cue_word_is_overruled():
+    # the fallback model called a plain margin question a "target" question in a live run
+    frame = QuestionFrame(intent="target", measures=["gross_margin_pct"], periods=["August 2026"], region="South")
+    early, clean, found = gate.decide("What was South's gross margin in August 2026?", frame)
+    assert early is None and clean.intent == "value"
+    assert planner.make_plan(clean, found).steps[0].tool_calls[0].tool == "get_metric"
+    # a write request needs a write verb as well as the model's flag
+    frame = QuestionFrame(intent="value", measures=["net_revenue"], periods=["July 2026"], write_request=True)
+    assert gate.decide("What was net revenue in July 2026?", frame)[0] is None
 
 
 def test_salesperson_words_end_the_run_even_if_the_model_misses_them():
@@ -121,6 +183,17 @@ def test_answer_check():
     assert len(problems) == 3  # 35 is not ours, 34.67 is missing, the disagreement is not said
 
 
+def test_answer_check_rejects_a_metric_id_the_answer_does_not_rest_on():
+    text = "West net revenue (M1), September 2026: ₹6,015,889.56."
+    problems = answer.check_answer(text, {6015889.56}, [6015889.56], {}, cited={"M3"})
+    assert problems and "M1" in problems[0]
+    assert answer.check_answer(text.replace("M1", "M3"), {6015889.56}, [6015889.56], {}, cited={"M3"}) == []
+
+
+def test_tidy_spaces():
+    assert answer.tidy("34.67 % and ₹ 1,000.00") == "34.67% and ₹ 1,000.00"
+
+
 # ---------------------------------------------------------------- scoring
 
 def test_score_case():
@@ -130,6 +203,49 @@ def test_score_case():
               "citations": ["returns"], "needs_human": True}
     assert scoring.score(result, expected) == 1.0
     assert scoring.score(dict(result, amount=None), expected) == pytest.approx(5 / 6, abs=1e-4)
+
+
+# ---------------------------------------------------------------- the retry loop, with a scripted specialist
+
+def scripted_specialist(monkeypatch, bad_attempts: int) -> list:
+    """Replace the specialist model: real tool calls, but an invented number in the first N summaries."""
+    from app import specialists
+    calls = []
+
+    def fake_run(name, step, feedback=None):
+        calls.append(feedback)
+        finding = specialists.run_direct(step)
+        finding["source"] = "model"
+        if len(calls) <= bad_attempts:
+            finding["summary"] = "Company net revenue, July 2026: ₹99,999,999.99."  # not a tool number
+        else:
+            finding["summary"] = "Company net revenue, July 2026: ₹26,637,330.05."
+        return finding
+
+    monkeypatch.setattr(specialists, "run", fake_run)
+    return calls
+
+
+def events(result: dict, kind: str) -> list:
+    import json
+    trace = json.loads((config.LOG_DIR / "traces" / f"{result['trace_id']}.json").read_text(encoding="utf-8"))
+    return [e for e in trace["events"] if e["kind"] == kind]
+
+
+def test_verify_sends_the_work_back_with_the_problem_and_the_retry_fixes_it(monkeypatch):
+    calls = scripted_specialist(monkeypatch, bad_attempts=1)
+    r = run("What was the company's total net revenue in July 2026?")
+    assert len(calls) == 2 and calls[0] is None and "99,999,999.99" in calls[1]  # the feedback names the number
+    assert [bool(e["problems"]) for e in events(r, "verify")] == [True, False]
+    assert r["amount"] == 26637330.05 and not events(r, "fallback")
+
+
+def test_after_two_retries_the_fallback_runs_the_calls_directly(monkeypatch):
+    calls = scripted_specialist(monkeypatch, bad_attempts=99)
+    r = run("What was the company's total net revenue in July 2026?")
+    assert len(calls) == 3  # the first try and two retries
+    assert len(events(r, "fallback")) == 1 and r["run_status"] == "degraded"
+    assert r["amount"] == 26637330.05  # the numbers still come from the tools
 
 
 # ---------------------------------------------------------------- whole runs, no model

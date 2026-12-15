@@ -147,7 +147,7 @@ def build_result(state: State) -> dict:
             if source == "template":
                 run_status = "degraded"
             figures = answer.collect_figures(findings)
-            amount = answer.amount_of(*head)
+            amount = answer.amount_of(*head, state["frame"].measures)
             notes = answer.notes_checked(findings)
             citations = [c for e in envelopes if e["ok"] for c in e["citations"]]
             citations += ["RS4"] if any(n["disagrees_with_data"] for n in notes) else []

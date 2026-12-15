@@ -7,7 +7,8 @@ For changes and gaps it adds the size too ("... fall (pp)": 14.42), so a reader 
 says "fell by 14.42 points" finds the same number.
 """
 LABELS = {
-    "gross_sales": "gross sales", "discounts": "discounts", "net_revenue": "net revenue", "net_cogs": "net COGS",
+    "gross_sales": "gross sales", "discounts": "discounts", "discount_rate_pct": "discount rate %",
+    "net_revenue": "net revenue", "net_cogs": "net COGS",
     "gross_margin_pct": "gross margin %", "gross_profit": "gross profit", "contribution_margin": "contribution margin",
     "freight_cost": "freight cost", "refunds": "refunds", "units_sold": "units sold", "units_returned": "units returned",
     "line_net_revenue": "order-line net revenue", "line_cogs": "order-line COGS", "cogs_reversed": "COGS reversed",
@@ -42,10 +43,21 @@ def figures_from(tool: str, envelope: dict) -> dict[str, float]:
             add(f"{w} {LABELS.get(k, k)}, {p}", v)
         for row in (d.get("rows") or [])[:MAX_ROWS]:
             add(f"{row[d['group_by']]} {label}, {p}", row["value"])
+            add(f"{row[d['group_by']]} share of {w} {label} %, {p}", row.get("share_pct"))
     elif tool == "rank":
         p, label = _short(d["period"]), LABELS[d["measure"]]
         for row in d["rows"][:MAX_ROWS]:
             add(f"{row[d['group_by']]} {label}, {p}", row["value"])
+    elif tool == "compare_periods" and d.get("group_by"):  # each group's change, ranked
+        label, unit = LABELS[d["measure"]], " (pp)" if d["unit"] == "%" else ""
+        now, base = _short(d["current_period"]), _short(d["base_period"])
+        for row in d["rows"][:MAX_ROWS]:
+            g = row[d["group_by"]]
+            add(f"{g} {label}, {now}", row["current"])
+            add(f"{g} {label}, {base}", row["base"])
+            add(f"{g} {label} change, {base} to {now}{unit}", row["change"])
+            add(f"{g} {label} {'rise' if row['change'] > 0 else 'fall'}, {base} to {now}{unit}", abs(row["change"]))
+            add(f"{g} {label} change %, {base} to {now}", row["change_pct"])
     elif tool == "compare_periods":
         w, label = who(d["filters"]), LABELS[d["measure"]]
         now, base = _short(d["current"]["period"]), _short(d["base"]["period"])

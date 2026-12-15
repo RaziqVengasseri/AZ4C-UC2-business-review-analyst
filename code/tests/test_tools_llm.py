@@ -37,7 +37,9 @@ def test_a_crash_is_technical_never_missing_data(monkeypatch):
 
 def test_rank_tool_cites_the_calendar_for_quarters():
     env = tools.call("rank", {"measure": "net_revenue", "period": "Q1 FY27", "by": "channel"})
-    assert env["data"]["leader"] == {"channel": "Modern Trade", "value": 43055486.49, "breakdown": env["data"]["leader"]["breakdown"], "rank": 1}
+    leader = env["data"]["leader"]
+    assert (leader["channel"], leader["value"], leader["rank"]) == ("Modern Trade", 43055486.49, 1)
+    assert leader["share_pct"] == round(43055486.49 / env["data"]["value"] * 100, 2)  # its share of the total
     assert "finance_calendar" in env["citations"]
 
 

@@ -47,7 +47,7 @@
   <text x="362" y="150" class="hw">gate</text>
   <text x="420" y="150" class="smallw">orchestrator model + code</text>
   <text x="362" y="178" class="tw">The model reads the question into a QuestionFrame (structured output).</text>
-  <text x="362" y="202" class="tw">Code then decides, in this order:</text>
+  <text x="362" y="202" class="tw">Code fills what it left out from the question, then decides, in order:</text>
   <text x="378" y="226" class="tw">asks to change data → WRITE_REQUEST_REFUSED (RS6)</text>
   <text x="378" y="248" class="tw">needs data we don't hold → DATA_NOT_AVAILABLE (RS5)</text>
   <text x="378" y="270" class="tw">period or measure unclear → AMBIGUOUS_QUESTION (RS7)</text>
@@ -57,9 +57,9 @@
   <rect x="970" y="118" width="590" height="190" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
   <text x="990" y="150" class="h">Models</text>
   <text x="1080" y="150" class="small">one per role, from .env with init_chat_model</text>
-  <text x="990" y="182" class="mono">orchestrator  groq:openai/gpt-oss-120b</text>
-  <text x="990" y="204" class="mono">specialist    google_genai:gemini-2.5-flash</text>
-  <text x="990" y="226" class="mono">fallback      groq:qwen/qwen3-32b</text>
+  <text x="990" y="182" class="mono" xml:space="preserve">orchestrator  groq:openai/gpt-oss-120b            gate</text>
+  <text x="990" y="204" class="mono" xml:space="preserve">specialist    google_genai:gemini-3.5-flash-lite  agents, answer</text>
+  <text x="990" y="226" class="mono" xml:space="preserve">fallback      groq:qwen/qwen3.8-27b               any role</text>
   <text x="990" y="256" class="small">temperature 0 · the SDK retries 429s with backoff · .with_fallbacks()</text>
   <text x="990" y="278" class="small">then tries the other models · every call is logged to logs/llm_calls.jsonl</text>
 
@@ -145,7 +145,7 @@
   <path d="M1325 928 L 1325 980 L 934 980" class="flow"/>
   <rect x="340" y="956" width="590" height="72" rx="12" fill="#1b2a4a"/>
   <text x="362" y="986" class="hw">write answer</text>
-  <text x="510" y="986" class="tw">the model writes the text only</text>
+  <text x="510" y="986" class="tw">the specialist model writes the text only</text>
   <text x="362" y="1012" class="tw">Code fills figures, amount, citations, queries; checks the text's numbers.</text>
 
   <!-- save -->

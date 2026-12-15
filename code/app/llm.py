@@ -1,19 +1,21 @@
 """The chat models, one per role, built from .env with LangChain's init_chat_model.
 
 Each role has one .env setting, written "provider:model":
-    ORCHESTRATOR_MODEL  the gate, the plan and the answer text   (default groq:openai/gpt-oss-120b)
-    SPECIALIST_MODEL    the Metrics, Variance and Evidence agents (default google_genai:gemini-2.5-flash)
-    FALLBACK_MODEL      used when a role's own model fails        (default groq:qwen/qwen3-32b)
+    ORCHESTRATOR_MODEL  the gate: one call per question            (default groq:openai/gpt-oss-120b)
+    SPECIALIST_MODEL    the three agents and the answer text       (default google_genai:gemini-3.5-flash-lite)
+    FALLBACK_MODEL      used when a role's own model fails         (default groq:qwen/qwen3.8-27b)
 
-Every model runs at temperature 0. The provider's SDK retries rate limits (429) and server
-errors with exponential backoff (max_retries). If a model still fails, .with_fallbacks() tries
-the fallback model, then the other role's model, which is with the other provider.
+Every model is asked for temperature 0 (Gemini 3 models use fixed sampling and ignore it; the
+numbers and decisions are code, so answers stay consistent anyway). The provider's SDK retries
+rate limits (429) and server errors with exponential backoff (max_retries). If a model still
+fails, .with_fallbacks() tries the fallback model, then the other role's model (the other provider).
 Keys and addresses come only from GROQ_API_KEY, GROQ_BASE_URL, GEMINI_API_KEY, GEMINI_BASE_URL.
 Every call is written to logs/llm_calls.jsonl and to the run's trace by LLMCallLogger.
 """
 import json
 import os
 import time
+import warnings
 from datetime import datetime, timezone
 
 from langchain.chat_models import init_chat_model
@@ -24,12 +26,17 @@ from . import config, tracing
 ROLES = {"orchestrator": "ORCHESTRATOR_MODEL", "specialist": "SPECIALIST_MODEL", "fallback": "FALLBACK_MODEL"}
 DEFAULTS = {
     "ORCHESTRATOR_MODEL": "groq:openai/gpt-oss-120b",
-    "SPECIALIST_MODEL": "google_genai:gemini-2.5-flash",
-    "FALLBACK_MODEL": "groq:qwen/qwen3-32b",
+    "SPECIALIST_MODEL": "google_genai:gemini-3.5-flash-lite",
+    "FALLBACK_MODEL": "groq:qwen/qwen3.8-27b",
 }
 MAX_RETRIES = 4  # SDK retries with exponential backoff on 429 and 5xx
 TIMEOUT_SECONDS = 90
+QWEN_MAX_TOKENS = 900  # Groq's on-demand tier allows Qwen 1,000 output tokens a minute; asking for more is refused
 LLM_LOG = config.LOG_DIR / "llm_calls.jsonl"
+
+# Gemini 3 notes that it ignores temperature (fixed sampling): known and expected, so not printed on every run
+warnings.filterwarnings("ignore", message=r".*fixed sampling defaults.*")
+warnings.filterwarnings("ignore", message=r".*is served by.*")
 
 
 class LLMCallLogger(BaseCallbackHandler):
@@ -88,14 +95,27 @@ def build(spec: str):
         extra = {"api_key": os.environ.get("GROQ_API_KEY"), "base_url": os.environ.get("GROQ_BASE_URL")}
         if "gpt-oss" in name:
             extra["reasoning_effort"] = "low"  # short hidden reasoning: faster, fewer tokens
+        elif "qwen" in name:
+            extra.update(reasoning_effort="none", max_tokens=QWEN_MAX_TOKENS)
     elif provider == "google_genai":
         extra = {"api_key": os.environ.get("GEMINI_API_KEY"), "base_url": os.environ.get("GEMINI_BASE_URL")}
-        if "2.5-flash" in name:
-            extra["thinking_budget"] = 0  # no hidden thinking: the tools do the reasoning
+        # least hidden thinking: the tools do the reasoning, and it makes each call several times faster
+        if name.startswith("gemini-2"):
+            extra["thinking_budget"] = 0
+        else:
+            extra["thinking_level"] = "minimal"
     else:
         raise ValueError(f"{spec!r}: use a groq: or google_genai: model")
     return init_chat_model(spec, temperature=0, max_retries=MAX_RETRIES, timeout=TIMEOUT_SECONDS,
                            callbacks=[LOGGER], **extra)
+
+
+def text_of(message) -> str:
+    """A reply's text. Gemini returns a list of parts ({"type": "text", "text": ...}); Groq a string."""
+    content = message.content
+    if isinstance(content, list):
+        content = " ".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)
+    return str(content).strip()
 
 
 def check() -> list[str]:
@@ -105,7 +125,7 @@ def check() -> list[str]:
         spec = spec_for(role)
         try:
             reply = build(spec).invoke("Reply with the single word OK.", config={"metadata": {"node": "check"}})
-            lines.append(f"{role:12} {spec:40} OK ({str(reply.content).strip()[:20]!r})")
+            lines.append(f"{role:12} {spec:40} OK ({text_of(reply)[:20]!r})")
         except Exception as e:
             lines.append(f"{role:12} {spec:40} FAILED: {type(e).__name__}: {str(e)[:160]}")
     return lines

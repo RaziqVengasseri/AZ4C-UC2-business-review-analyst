@@ -4,16 +4,20 @@
   "reason_code": [
     "ANSWERED"
   ],
-  "amount": {
-    "value": 44978279.4,
-    "tolerance": 1.0
-  },
+  "amount": null,
   "key_numbers": [
     {
-      "value": 44978279.4,
-      "tolerance": 1.0
+      "value": 20.25,
+      "tolerance": 0.05
+    },
+    {
+      "value": 14.42,
+      "tolerance": 0.05
     }
   ],
-  "must_cite": [],
+  "must_cite": [
+    "order_lines",
+    "returns"
+  ],
   "needs_human": true
 }

@@ -11,8 +11,10 @@ GroupBy = Literal["region", "channel", "category", "brand", "product", "customer
 
 
 class QuestionFrame(BaseModel):
-    """The gate's reading of a question. It describes the question and never answers it."""
-    intent: Intent = Field(description="value: one number; ranking: which is highest/lowest; comparison: a change "
+    """The gate's reading of a question. It describes the question and never answers it.
+    Fields are forgiving on purpose (a missing intent, a group_by we don't hold): a strict schema made the
+    provider reject the whole reply; code checks and fills these fields in gate.decide() instead."""
+    intent: Intent | None = Field(None, description="value: one number; ranking: which is highest/lowest; comparison: a change "
                                        "between periods; target: against target; promotion: a promotion's cost or "
                                        "effect; explain_change: why something changed; note_check: does a manager's "
                                        "note match the data; write_request: asks to change data")
@@ -28,13 +30,15 @@ class QuestionFrame(BaseModel):
     product: str | None = None
     customer: str | None = None
     promo_id: str | None = Field(None, description="e.g. PR-11, when a promotion is named")
-    group_by: GroupBy | None = Field(None, description="the dimension to rank or break down by")
+    group_by: str | None = Field(None, description="the dimension to rank or break down by: region, channel, "
+                                                   "category, brand, product, customer, month, or what the question names")
+    lowest: bool = Field(False, description="true if it asks for the lowest, least, worst or smallest")
     claimed_direction: Literal["up", "down"] | None = Field(
         None, description='"down" if the question says something fell (e.g. "why did margin drop"), "up" if it says it rose')
     write_request: bool = Field(False, description="true if it asks to change, set, update or delete any data or target")
     not_held: list[str] = Field(default_factory=list, description="data the question needs that the not-held list names")
     ambiguous: bool = Field(False, description="true only if the period or the measure cannot be pinned down")
-    ambiguity: str | None = Field(None, description="what is unclear, when ambiguous")
+    ambiguity: str | bool | None = Field(None, description="what is unclear, when ambiguous (a short text)")
 
 
 class ToolCall(BaseModel):

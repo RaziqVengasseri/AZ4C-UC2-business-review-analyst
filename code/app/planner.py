@@ -41,10 +41,19 @@ def make_plan(frame: QuestionFrame, found: list[periods.Period]) -> Plan:
                  for text in texts for measure in measures]
         steps.append(Step(specialist="metrics", task=f"Report {', '.join(measures)} for {', '.join(texts)}.",
                           tool_calls=calls))
+    elif f.intent == "ranking" and f.comparison in ("previous", "year_on_year", "explicit"):
+        by = f.group_by or "region"  # "which region's margin fell the most": rank the changes
+        falls = f.lowest or f.claimed_direction == "down"
+        steps.append(Step(specialist="metrics", task=f"Rank each {by} by its change in {m} to {period}; name the "
+                                                     f"{'biggest fall' if falls else 'biggest rise'}.",
+                          tool_calls=[ToolCall(tool="compare_periods", measure=m, period=period, comparison=comparison,
+                                               base_period=base, group_by=by, lowest=falls or None, **slice_)]))
     elif f.intent == "ranking":
         by = f.group_by or "region"
-        steps.append(Step(specialist="metrics", task=f"Rank each {by} by {m} for {period}; name the leader.",
-                          tool_calls=[ToolCall(tool="rank", measure=m, period=period, by=by, **slice_)]))
+        order = "lowest" if f.lowest else "highest"
+        steps.append(Step(specialist="metrics", task=f"Rank each {by} by {m} for {period}; name the {order}.",
+                          tool_calls=[ToolCall(tool="rank", measure=m, period=period, by=by, lowest=f.lowest or None,
+                                               **slice_)]))
     elif f.intent == "comparison":
         steps.append(Step(specialist="metrics", task=f"Compare {m} in {period} with the base period.",
                           tool_calls=[ToolCall(tool="compare_periods", measure=m, period=period,

@@ -22,12 +22,29 @@ DIRECTION_WORDS = {"up": r"\b(rose|risen|increased?|grew|grown|went up|higher|im
                    "flat": r"\b(unchanged|flat|no change|did not change)\b"}
 
 
+def tidy(text: str) -> str:
+    """Plain spaces (models sometimes use no-break spaces) and '34.67%' rather than '34.67 %'."""
+    text = text.replace(" ", " ").replace(" ", " ")
+    return re.sub(r"(\d) %", r"\1%", text).strip()
+
+
 def money(v: float) -> str:
     return f"₹{v:,.2f}" if v >= 0 else f"-₹{abs(v):,.2f}"
 
 
 def fmt(value: float, unit: str) -> str:
     return f"{value:.2f}%" if unit == "%" else f"{value:,.0f}" if unit == "units" else money(value)
+
+
+def display(name: str, value: float) -> str:
+    """A figure written in full, the way the answer must write it (never 1.59e+07 or '1.59 crore')."""
+    if "(pp)" in name:
+        return f"{value:.2f} pp"
+    if "%" in name:
+        return f"{value:.2f}%"
+    if "units" in name:
+        return f"{value:,.0f}"
+    return money(value)
 
 
 # ---------------------------------------------------------------- the pieces code decides
@@ -48,15 +65,24 @@ def headline(plan: Plan | None, findings: dict) -> tuple[str, dict] | None:
     return None
 
 
-def amount_of(tool: str, envelope: dict) -> float | None:
+def about_margin(measures: list[str] | None) -> bool:
+    """A target question about gross margin (a percentage) rather than revenue."""
+    return bool(measures) and measures[0] == "gross_margin_pct"
+
+
+def amount_of(tool: str, envelope: dict, measures: list[str] | None = None) -> float | None:
     """The main rupee figure. Percentages, counts and notes have none."""
     if not envelope.get("ok"):
         return None
     d = envelope["data"]
+    if tool == "revenue_against_target" and about_margin(measures):
+        return None
     if tool == "get_metric":
         return d["value"] if d["unit"] == "INR" else None
     if tool == "rank":
         return d["leader"]["value"] if d["unit"] == "INR" and d["leader"] else None
+    if tool == "compare_periods" and d.get("group_by"):
+        return d["leader"]["change"] if d["unit"] == "INR" and d["leader"] else None
     if tool == "compare_periods":
         return d["change"] if d["unit"] == "INR" else None
     if tool == "revenue_against_target":
@@ -68,15 +94,20 @@ def amount_of(tool: str, envelope: dict) -> float | None:
     return None
 
 
-def headline_numbers(tool: str, envelope: dict) -> list[float]:
+def headline_numbers(tool: str, envelope: dict, measures: list[str] | None = None) -> list[float]:
     """Numbers the answer text must state."""
     if not envelope.get("ok"):
         return []
     d = envelope["data"]
+    if tool == "revenue_against_target" and about_margin(measures):
+        row = d.get("company") or d["rows"][0]
+        return [row["gross_margin_pct"], row["gross_margin_target_pct"]]
     if tool == "get_metric":
         return [d["value"]] if d["value"] is not None else []
     if tool == "rank":
         return [d["leader"]["value"]] if d["leader"] else []
+    if tool == "compare_periods" and d.get("group_by"):
+        return [d["leader"]["change"]] if d["leader"] else []
     if tool == "compare_periods":
         return [x for x in (d["current"]["value"], d["base"]["value"]) if x is not None]
     if tool == "revenue_against_target":
@@ -103,7 +134,8 @@ def musts(state: dict, head: tuple[str, dict] | None) -> dict[str, tuple[str, st
     """What this answer must say: {name: (instruction for the writer, regex the text must match)}."""
     out = {}
     frame = state.get("frame")
-    if head and head[0] == "compare_periods" and head[1]["ok"] and frame and frame.claimed_direction:
+    if (head and head[0] == "compare_periods" and head[1]["ok"] and "direction" in head[1]["data"]
+            and frame and frame.claimed_direction):
         actual = head[1]["data"]["direction"]
         if actual != frame.claimed_direction:
             out["premise"] = (prompts.MUST["premise"].format(claimed=frame.claimed_direction, actual=actual),
@@ -119,8 +151,11 @@ def musts(state: dict, head: tuple[str, dict] | None) -> dict[str, tuple[str, st
     return out
 
 
-def check_answer(text: str, allowed: set[float], required: list[float], must: dict) -> list[str]:
+def check_answer(text: str, allowed: set[float], required: list[float], must: dict,
+                 cited: set[str] | None = None) -> list[str]:
     problems = verify.check_text(text, allowed)
+    for metric_id in sorted(set(re.findall(r"\bM[1-8]\b", text)) - (cited or set())):
+        problems.append(f"{metric_id} is not a definition this answer rests on (cite only {sorted(cited or [])})")
     stated = verify.numbers_in(text)
     for n in required:
         if not any(abs(abs(s) - abs(n)) <= 0.006 for s in stated):
@@ -140,23 +175,27 @@ def write(state: dict) -> tuple[str, str]:
     must = musts(state, head)
     figures = collect_figures(findings)
     allowed = set(figures.values()) | verify.numbers_of(all_results(findings))
-    required = headline_numbers(*head) if head else []
+    measures = state["frame"].measures if state.get("frame") else None
+    required = headline_numbers(*head, measures) if head else []
+    cited = {c for r in all_results(findings) if r["envelope"]["ok"] for c in r["envelope"]["citations"]
+             if re.fullmatch(r"M[1-8]", c)}
     system = prompts.WRITER.format(musts="\n".join(m for m, _ in must.values()))
     summaries = "\n".join(f"{name}: {f.get('summary', '')}" for name, f in findings.items())
-    ask = (f"Question: {state['question']}\n\nSPECIALIST FINDINGS:\n{summaries}\n\nFIGURES:\n"
-           + "\n".join(f"- {name}: {value:g}" for name, value in figures.items()))
+    ask = (f"Question: {state['question']}\n\nSPECIALIST FINDINGS:\n{summaries}\n\nFIGURES (copy them exactly):\n"
+           + "\n".join(f"- {name}: {display(name, value)}" for name, value in figures.items()))
     feedback = ""
     for attempt in range(2):
         try:
-            model = llm.chat("orchestrator")
+            # The specialist model writes the text: Groq's free tier allows gpt-oss-120b only 100 requests
+            # a day, so the orchestrator model is kept to one call per question (the gate).
+            model = llm.chat("specialist")
             reply = model.invoke([SystemMessage(system), HumanMessage(ask + feedback)],
                                  config={"metadata": {"node": "write_answer"}})
-            text = reply.content if isinstance(reply.content, str) else str(reply.content)
-            text = text.strip()
+            text = tidy(llm.text_of(reply))
         except Exception as e:
             tracing.event("writer_model_failed", error=f"{type(e).__name__}: {str(e)[:200]}")
             break
-        problems = check_answer(text, allowed, required, must)
+        problems = check_answer(text, allowed, required, must, cited)
         tracing.event("answer_check", attempt=attempt + 1, problems=problems)
         if not problems:
             return text, "model"
@@ -178,11 +217,21 @@ def template(state: dict, head: tuple[str, dict] | None, must: dict) -> str:
             lead, by = d["leader"], d["group_by"]
             parts.append(f"{lead[by]} had the {'lowest' if 'lowest' in d['order'] else 'highest'} "
                          f"{LABELS[d['measure']]} in {d['period']}: {fmt(lead['value'], d['unit'])}.")
+        elif tool == "compare_periods" and d.get("group_by"):
+            lead, g = d["leader"], d["group_by"]
+            change = f"{lead['change']:+.2f} pp" if d["unit"] == "%" else money(lead["change"])
+            parts.append(f"{lead[g]} had the {'biggest fall' if 'fall' in d['order'] else 'biggest rise'} in "
+                         f"{LABELS[d['measure']]} from {d['base_period']} to {d['current_period']}: "
+                         f"{fmt(lead['base'], d['unit'])} to {fmt(lead['current'], d['unit'])}, a change of {change}.")
         elif tool == "compare_periods":
             change = f"{d['change']:+.2f} pp" if d["unit"] == "%" else money(d["change"])
             parts.append(f"{who(d['filters'])} {LABELS[d['measure']]} was {fmt(d['current']['value'], d['unit'])} in "
                          f"{d['current']['period']} against {fmt(d['base']['value'], d['unit'])} in "
                          f"{d['base']['period']}, a change of {change}.")
+        elif tool == "revenue_against_target" and about_margin(state["frame"].measures):
+            row = d.get("company") or d["rows"][0]
+            parts.append(f"{row['region']} gross margin, {d['period']}: {row['gross_margin_pct']:.2f}% against a "
+                         f"target of {row['gross_margin_target_pct']:.2f}% ({row['margin_gap_pp']:+.2f} pp).")
         elif tool == "revenue_against_target":
             row = d.get("company") or d["rows"][0]
             parts.append(f"{row['region']} net revenue, {d['period']}: {money(row['net_revenue'])} against a target "

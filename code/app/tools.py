@@ -33,7 +33,8 @@ PERIOD_HELP = 'a period as written, e.g. "August 2026", "September", "Q1 FY27", 
 
 # Metric definitions each measure rests on (cited with the answer)
 METRIC_IDS = {
-    "gross_sales": ["M1"], "discounts": ["M2"], "net_revenue": ["M3"], "refunds": ["M3"],
+    "gross_sales": ["M1"], "discounts": ["M2"], "discount_rate_pct": ["M1", "M2"], "net_revenue": ["M3"],
+    "refunds": ["M3"],
     "net_cogs": ["M4"], "gross_margin_pct": ["M3", "M4", "M5"], "gross_profit": ["M3", "M4", "M5"],
     "contribution_margin": ["M3", "M4", "M6"], "freight_cost": ["M6"], "units_sold": [],
 }
@@ -77,6 +78,8 @@ class CompareArgs(Slice):
     comparison: Literal["previous", "year_on_year", "explicit"] = Field(
         "previous", description="previous period (the default), same period a year earlier, or base_period")
     base_period: str | None = Field(None, description="the period to compare with, when comparison is explicit")
+    group_by: Dimension | None = Field(None, description="compare each region, channel, ... and rank them by the change")
+    lowest: bool = Field(False, description="with group_by: the biggest fall first")
 
 
 class TargetArgs(BaseModel):
@@ -211,6 +214,8 @@ def _rank(a: RankArgs):
 def _compare(a: CompareArgs):
     p, f = _period(a.period), a.filters()
     base = _base(p, a.comparison, a.base_period)
+    if a.group_by:
+        return _compare_groups(a, p, base, f)
     now = metrics.get_metric(a.measure, p.start, p.end, f)
     before = metrics.get_metric(a.measure, base.start, base.end, f)
     change = None if now["value"] is None or before["value"] is None else now["value"] - before["value"]
@@ -226,6 +231,29 @@ def _compare(a: CompareArgs):
     if p.assumed_year:
         data["period_note"] = _period_info(p)["period_note"]
     return data, _tables(f) + METRIC_IDS[a.measure] + _calendar(p, base)
+
+
+def _compare_groups(a: CompareArgs, p: periods.Period, base: periods.Period, f: dict):
+    """Each group's change between two periods, biggest rise first (or biggest fall first)."""
+    now = metrics.get_metric(a.measure, p.start, p.end, f, a.group_by)
+    before = metrics.get_metric(a.measure, base.start, base.end, f, a.group_by)
+    then = {row[a.group_by]: row["value"] for row in before["rows"]}
+    rows = []
+    for row in now["rows"]:
+        old, new = then.get(row[a.group_by]), row["value"]
+        if old is None or new is None:
+            continue
+        change = new - old
+        rows.append({a.group_by: row[a.group_by], "current": new, "base": old, "change": r2(change),
+                     "change_pct": None if now["unit"] == "%" else r2(pct(change, old))})
+    rows.sort(key=lambda r: r["change"], reverse=not a.lowest)
+    data = {
+        "measure": a.measure, "unit": now["unit"], "filters": f, "comparison": a.comparison, "group_by": a.group_by,
+        "current_period": p.label, "base_period": base.label, "rows": rows, "leader": rows[0] if rows else None,
+        "order": "biggest fall first" if a.lowest else "biggest rise first",
+        "change_unit": "percentage points" if now["unit"] == "%" else now["unit"],
+    }
+    return data, _tables(f, a.group_by) + METRIC_IDS[a.measure] + _calendar(p, base)
 
 
 def _against_target(a: TargetArgs):
@@ -259,7 +287,7 @@ def _bridge(a: BridgeArgs):
     promos = evidence.promotions_in(f.get("region"), p.start, p.end)
     data["promotions_running"] = [f"{x['promo_id']} {x['name']} ({x['region']}, {x['start_date']} to "
                                   f"{x['end_date']}, {x['discount_pct']:g}%)" for x in promos]
-    cites = _tables(f) + ["promotions", "M2", "M3", "M4", "M5", "M8", "RS2"] + _calendar(p, base)
+    cites = _tables(f) + ["promotions", "M1", "M2", "M3", "M4", "M5", "M8", "RS2"] + _calendar(p, base)
     return data, cites + [x["promo_id"] for x in promos]
 
 

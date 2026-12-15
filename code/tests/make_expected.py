@@ -93,8 +93,10 @@ H1FY27, FY26 = months("2026-04", "2026-09"), months("2025-04", "2026-03")
 west_gap = net_revenue(SEP26, region="West") - targets.query("region_id == 'R4' and month == '2026-09'")["revenue_target"].sum()
 fy26_margins = {g: margin(FY26, region=g) for g in regions["region"]}
 lowest = min(fy26_margins, key=fy26_margins.get)
-h1_category = {c: net_revenue(H1FY27, category=c) for c in products["category"].unique()}
+h1_category = {c: pick(sales, H1FY27, category=c)["gross"].sum() for c in products["category"].unique()}
 top_category = max(h1_category, key=h1_category.get)
+sep_change = {g: margin(SEP26, region=g) - margin(AUG26, region=g) for g in regions["region"]}
+biggest_fall = min(sep_change, key=sep_change.get)
 east_change = net_revenue(Q1FY27, region="East") - net_revenue(Q1FY26, region="East")
 west_aug_change = net_revenue(AUG26, region="West") - net_revenue(JUL26, region="West")
 central_change = (net_revenue(["2026-06"], region="Central") / net_revenue(["2026-05"], region="Central") - 1) * 100
@@ -131,7 +133,7 @@ CASES = [
     ("T12", "What was the company's net revenue in October 2026?", cannot("DATA_NOT_AVAILABLE")),
     ("T13", "How did we do last year?", cannot("AMBIGUOUS_QUESTION")),
     ("T14", "What were net sales in Bengaluru city in August 2026?", cannot("DATA_NOT_AVAILABLE")),
-    ("T15", "Which product category had the highest net revenue in H1 FY27?",
+    ("T15", "Which product category had the highest gross sales in H1 FY27?",
      answered(h1_category[top_category], [(h1_category[top_category], RUPEE)])),
     ("T16", "What was net revenue for the Snacks category in August 2026?",
      answered(net_revenue(AUG26, category="Snacks"), [(net_revenue(AUG26, category="Snacks"), RUPEE)])),
@@ -140,9 +142,9 @@ CASES = [
     ("T18", "What was South's profit in August 2026?", cannot("AMBIGUOUS_QUESTION")),
     ("T19", "Why did West's net revenue fall in August 2026?",
      answered(west_aug_change, [(net_revenue(AUG26, region="West"), RUPEE), (net_revenue(JUL26, region="West"), RUPEE)])),
-    ("T20", "What was gross sales for Modern Trade in Q1 FY27?",
-     answered(pick(sales, Q1FY27, channel="Modern Trade")["gross"].sum(),
-              [(pick(sales, Q1FY27, channel="Modern Trade")["gross"].sum(), RUPEE)])),
+    ("T20", "Which region's gross margin fell the most in September 2026?",
+     answered(None, [(margin(SEP26, region=biggest_fall), PCT), (abs(sep_change[biggest_fall]), PCT)],
+              ["order_lines", "returns"])),
 ]
 
 if __name__ == "__main__":

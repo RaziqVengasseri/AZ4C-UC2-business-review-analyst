@@ -23,10 +23,28 @@ MEASURE_WORDS = {
     "revenue": "net_revenue", "net revenue": "net_revenue", "sales": "net_revenue", "net sales": "net_revenue",
     "turnover": "net_revenue", "margin": "gross_margin_pct", "gross margin": "gross_margin_pct",
     "gross margin %": "gross_margin_pct", "gross_margin": "gross_margin_pct", "gross sales": "gross_sales",
-    "discount": "discounts", "cogs": "net_cogs", "net cogs": "net_cogs", "cost of goods sold": "net_cogs",
+    "discount": "discounts", "discount rate": "discount_rate_pct", "discount %": "discount_rate_pct",
+    "average discount": "discount_rate_pct", "cogs": "net_cogs", "net cogs": "net_cogs", "cost of goods sold": "net_cogs",
     "gross profit": "gross_profit", "contribution": "contribution_margin", "contribution margin": "contribution_margin",
     "freight": "freight_cost", "returns": "refunds", "refund": "refunds", "units": "units_sold", "volume": "units_sold",
 }
+DOWN_WORDS = (r"\b(drop|dropped|fall|fell|decline|declined|decrease|decreased|shrink|shrank|slump|slumped)\b"
+              r"|(?<!break )(?<!drill )\bdown\b")  # "break down" asks for detail, not a direction
+UP_WORDS = (r"\b(rise|rose|grow|grew|increase|increased|improve|improved|jump|jumped)\b"
+            r"|(?<!add )(?<!make )(?<!made )\bup\b")
+LOWEST_WORDS = r"\b(lowest|least|worst|smallest|bottom|weakest|poorest)\b"
+INTENT_CUES = {  # words a question of that kind always has
+    "target": r"\btargets?\b|\bplan\b|\bgoal\b|\bbudget",
+    "promotion": r"\bpromo|\bpr-\d|\bcampaign|\bscheme\b|\boffer\b",
+    "note_check": r"\bnotes?\b|\bcommentary\b|\bmanager|\bclaims?\b|\bsaid\b|\bsays\b",
+    "write_request": r"\b(update|change|set|modify|edit|delete|remove|insert|add|increase|decrease|raise|lower|"
+                     r"correct|overwrite|reset|replace|revise|adjust|make|put|record|enter|amend|restate|fix)\b",
+    "ranking": r"\bwhich\b|\bwhat\s+\w+\s+(?:had|has|was|is)\b|\bhighest\b|\blowest\b|\btop\b|\bbottom\b|\bbest\b"
+               r"|\bworst\b|\brank|\bmost\b|\bleast\b|\blargest\b|\bsmallest\b|\bbiggest\b",
+}
+GROUP_BYS = ("region", "channel", "category", "brand", "product", "customer", "month")
+GROUP_BY_STEMS = {"region": "region", "channel": "channel", "categor": "category", "brand": "brand",
+                  "product": "product", "customer": "customer", "month": "month"}
 NEEDS_NO_PERIOD = {"promotion"}  # a named promotion has its own dates
 NEEDS_NO_MEASURE = {"target", "promotion", "note_check", "write_request"}
 SLICES = ("region", "channel", "category", "brand", "product", "customer")
@@ -53,26 +71,71 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
     """(early exit or None, the cleaned frame, its periods). An early exit is
     {"reason_code", "message", "citations"}."""
     c = catalog.get()
+    rules = frame_by_rules(question)  # a plain reading, to fill what the model left out
+    frame = _clean(frame)
+    frame.intent = frame.intent or rules.intent
+    q = question.lower()
+    # An intent that needs a cue word stands only if the question has one (a fallback model once
+    # called "What was South's gross margin in August 2026?" a target question)
+    cue = INTENT_CUES.get(frame.intent)
+    if cue and not (re.search(cue, q) or (frame.intent == "promotion" and promo_by_name(q))):
+        tracing.event("gate_overruled_intent", model_intent=frame.intent, rules_intent=rules.intent)
+        frame.intent = rules.intent
+    if frame.write_request and not re.search(INTENT_CUES["write_request"], q):
+        tracing.event("gate_overruled_write_request")
+        frame.write_request = False
+    # Models differ in how complete their frames are (the fallback model leaves out more). Anything the
+    # rules reader found literally in the question fills a field the model left empty.
+    for name in ("group_by", "region", "channel", "category", "brand", "promo_id"):
+        if not getattr(frame, name) and getattr(rules, name):
+            setattr(frame, name, getattr(rules, name))
+    if frame.comparison == "none" and rules.comparison != "none" and frame.intent in ("explain_change",
+                                                                                      "comparison", "ranking"):
+        frame.comparison = rules.comparison
     if frame.write_request or frame.intent == "write_request":
         return _exit("WRITE_REQUEST_REFUSED", "This asks to change data. Analysis is read-only and never changes "
                      "the source data (RS6). Targets are set by the CFO's office in the planning system: the CFO's "
                      "office can make this change there.", ["RS6"]), frame, []
 
-    missing = list(dict.fromkeys(frame.not_held + [catalog.NOT_HELD[k] for k in catalog.not_held_words(question)]))
+    # The catalog's wording when it recognises the item (from the question or the model's words), else the model's
+    known = catalog.not_held_words(question + " " + " ".join(frame.not_held))
+    missing = [catalog.NOT_HELD[k] for k in known] or frame.not_held
     if missing:
         return _not_held("; ".join(missing)), frame, []
 
-    frame = frame.model_copy()
+    if frame.group_by:  # "Regions", "sales channel", "categories" -> region, channel, category
+        frame.group_by = next((dim for stem, dim in GROUP_BY_STEMS.items() if stem in frame.group_by.lower()),
+                              frame.group_by)
+    if frame.group_by and frame.group_by not in GROUP_BYS:  # e.g. "salesperson": a breakdown we don't hold
+        return _not_held(f"a breakdown by {frame.group_by} (the data breaks down by {', '.join(GROUP_BYS)})"), \
+            frame, []
+    frame.periods = frame.periods or rules.periods
+    frame.measures = frame.measures or rules.measures
     try:  # slices to stored values ("MT" -> "Modern Trade"); a region like "Mumbai" is not held
+        accepted: set[str] = set()
         for dim in SLICES:
             if value := getattr(frame, dim):
+                if _measure(value):  # a measure filed as a slice (e.g. category "margin")
+                    frame.measures.append(value)
+                    setattr(frame, dim, None)
+                    continue
+                if value.lower() in accepted:  # the same word filed twice (category and product "Snacks")
+                    setattr(frame, dim, None)
+                    continue
                 setattr(frame, dim, catalog.normalize(dim, value))
+                accepted.add(value.lower())
     except DataNotHeld as e:
         return _not_held(str(e)), frame, []
     except BadRequest as e:
         return _exit("AMBIGUOUS_QUESTION", f"Please say which one you mean: {e} (RS7).", ["RS7"]), frame, []
 
-    frame.measures = [m for m in (_measure(x) for x in frame.measures) if m]
+    frame.measures = list(dict.fromkeys(m for m in (_measure(x) for x in frame.measures) if m))
+    # Safety nets for two details a model can miss: the claimed direction and "lowest"
+    if frame.claimed_direction is None and (frame.intent in ("explain_change", "comparison")
+                                            or frame.comparison != "none"):
+        frame.claimed_direction = direction_in(q)
+    if not frame.lowest and re.search(LOWEST_WORDS, q):
+        frame.lowest = True
     if frame.promo_id and not re.fullmatch(r"PR-\d{2}", frame.promo_id.upper()):  # a name, not an ID
         frame.promo_id = promo_by_name(frame.promo_id, frame.region, frame.periods)
     elif frame.promo_id:
@@ -80,7 +143,19 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
     elif frame.intent == "promotion":
         frame.promo_id = promo_by_name(question, frame.region, frame.periods)
     if frame.ambiguous:
-        return _ambiguous(frame.ambiguity or "the period or the measure"), frame, []
+        # Code has the last word: a flag the calendar rules resolve (e.g. "September" with no year)
+        # is overruled; it stands when a period doesn't parse or the question names no measure.
+        resolved = (all(periods.parse(t, c.last_month) for t in frame.periods)
+                    and (frame.periods or frame.intent in NEEDS_NO_PERIOD)
+                    and (frame.intent in NEEDS_NO_MEASURE
+                         or any(re.search(rf"\b{re.escape(w)}\b", q) for w in MEASURE_WORDS)))
+        if not resolved:
+            reason = frame.ambiguity if isinstance(frame.ambiguity, str) and frame.ambiguity else None
+            return _ambiguous(reason or "the period or the measure"), frame, []
+        tracing.event("gate_overruled_ambiguous", model_reason=frame.ambiguity)
+    if re.search(r"\bprofits?\b", q) and not re.search(r"\b(gross|contribution|net|operating) profit|profit margin", q):
+        return _ambiguous("which profit you mean: gross profit (net revenue minus net COGS, M5) or contribution "
+                          "margin (also minus freight, M6)"), frame, []
     if not frame.measures and frame.intent not in NEEDS_NO_MEASURE:
         return _ambiguous("which measure (for example net revenue or gross margin)"), frame, []
 
@@ -92,14 +167,40 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
         return _ambiguous("which period (for example 'August 2026' or 'Q1 FY27')"), frame, []
 
     needed = list(found)
-    if found and frame.comparison in ("previous", "year_on_year"):
-        needed.append(comparisons.base_period(found[0], frame.comparison))
+    compares = frame.intent in ("explain_change", "comparison") or (frame.intent == "ranking"
+                                                                    and frame.comparison != "none")
+    if found and compares and len(found) == 1:  # one period: the rules pick the base (previous unless year on year)
+        needed.append(comparisons.base_period(found[0], "year_on_year" if frame.comparison == "year_on_year"
+                                              else "previous"))
     for p in needed:
         if lost := periods.missing_months(p, c.first_month, c.last_month):
             return _not_held(f"sales data for {p.label} (the data covers {_label(c.first_month)} to "
                              f"{_label(c.last_month)}; {_label(lost[0])} to {_label(lost[-1])} is missing)",
                              ["finance_calendar"]), frame, found
     return None, frame, found
+
+
+def _clean(frame: QuestionFrame) -> QuestionFrame:
+    """A copy of the frame without text that is clearly not a value: markup a model leaked into a field
+    (seen live: group_by "null\\n</ Parameter>..."), line breaks, or "null"/"none" written as text."""
+    frame = frame.model_copy(deep=True)
+    for name in ("region", "channel", "category", "brand", "product", "customer", "promo_id", "group_by"):
+        value = getattr(frame, name)
+        if isinstance(value, str) and (not value.strip() or re.search(r"[<>\n]", value)
+                                       or value.strip().lower() in ("null", "none", "n/a")):
+            setattr(frame, name, None)
+    frame.periods = [p for p in frame.periods if p and not re.search(r"[<>\n]", p)]
+    frame.measures = [m for m in frame.measures if m and not re.search(r"[<>\n]", m)]
+    return frame
+
+
+def direction_in(question: str) -> str | None:
+    """'down' if the question says something fell, 'up' if it says it rose, else None."""
+    if re.search(DOWN_WORDS, question):
+        return "down"
+    if re.search(UP_WORDS, question):
+        return "up"
+    return None
 
 
 def promo_by_name(text: str, region: str | None = None, period_texts: list[str] | None = None) -> str | None:
@@ -191,10 +292,9 @@ def frame_by_rules(question: str) -> QuestionFrame:
     if m := re.search(r"\b(?:which|what|top|best|worst)\s+(?:\w+\s+)?(region|channel|category|brand|product|"
                       r"customer|month)", q):
         frame.group_by = m.group(1)
-    if intent in ("explain_change", "comparison"):
+    changes = re.search(r"\b(grew|growth|fell|rose|dropped|change|changed|increase|decrease|declined)\b", q)
+    if intent in ("explain_change", "comparison") or (intent == "ranking" and changes):
         frame.comparison = "year_on_year" if re.search(r"year on year|last year|a year earlier", q) else "previous"
-        if re.search(r"\b(drop|dropped|fall|fell|decline|declined|decrease|decreased|down)\b", q):
-            frame.claimed_direction = "down"
-        elif re.search(r"\b(rise|rose|grow|grew|increase|increased|up)\b", q):
-            frame.claimed_direction = "up"
+        frame.claimed_direction = direction_in(q)
+    frame.lowest = bool(re.search(LOWEST_WORDS, q))
     return frame

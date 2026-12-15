@@ -21,7 +21,7 @@ python -m app check-models             # one short prompt to each role's model
 python -m app run --case ../samples/UC2-S01.json --out out/UC2-S01.json
 python -m app eval --cases ../samples
 python -m app eval --cases tests/cases # writes tests/score.json
-python -m pytest                       # 93 unit tests, no model calls, about 30 s
+python -m pytest                       # 104 unit tests, no model calls, about 1 minute
 ```
 
 - The data pack is read from `DATA_DIR` (default: the repository root, which holds `data/`, `docs/`
@@ -50,6 +50,15 @@ What a run writes (nothing else is ever written; the database is opened read-onl
    it's ambiguous). Code then decides, in a fixed order: change data → `WRITE_REQUEST_REFUSED` (RS6,
    naming the CFO's office and the planning system); data not held → `DATA_NOT_AVAILABLE` naming it (RS5);
    period or measure unclear → `AMBIGUOUS_QUESTION` (RS7); months outside the data → `DATA_NOT_AVAILABLE`.
+   Code backs the model on everything that drives a decision. A plain reading of the question
+   (`frame_by_rules`) fills any field the model left empty (periods, measures, region/channel/category,
+   group-by, comparison); words for data we don't hold (salesperson, marketing spend, ...), "lowest", the
+   direction a question claims ("why did it drop?") and "profit" with no qualifier are checked in code;
+   the model's "ambiguous" flag is overruled when the calendar rules resolve the period (e.g.
+   "September" with no year) and the question names a measure; an intent that needs a cue word
+   (target, promotion, note, a write verb) stands only if the question has one; and text that is not
+   a value (markup a model leaked into a field, the same word filed twice) is cleared. Every overrule
+   is logged in the trace.
 2. **plan**: code maps the intent to specialists and tool calls (`app/planner.py`). The first call is
    the *headline*: it answers the question directly and gives the `amount`.
 3. **specialists**, only those the plan names, one after another, each a tool-calling agent on the
@@ -62,7 +71,7 @@ What a run writes (nothing else is ever written; the database is opened read-onl
    bridges within 0.1 pp (RS2); rounding (RS8); a note that disagrees with the data is said (RS4); an
    instruction found in a note is said to be ignored (RS9). A failing specialist is sent back with the
    problems as feedback, at most twice; then **fallback** runs the plan's calls without a model.
-5. **write answer**: the orchestrator model writes 2 to 6 sentences; code fills `figures`, `amount`,
+5. **write answer**: the specialist model writes 2 to 6 sentences; code fills `figures`, `amount`,
    `citations`, `queries`, `decision`, `reason_code`, `needs_human`. The text is checked (only our
    numbers, the headline number present, wrong premise / assumed year / RS4 / RS9 said); one rewrite,
    then a template answer.
@@ -102,9 +111,9 @@ A tool never raises; models see the envelope without the SQL.
 
 | Tool | Specialist | Takes | Returns |
 | --- | --- | --- | --- |
-| `get_metric` | Metrics | measure, period, region/channel/category/brand/product/customer, group_by | value, breakdown, rows that reconcile within ₹1 |
+| `get_metric` | Metrics | measure (M1–M6, discount rate, refunds, freight, units), period, region/channel/category/brand/product/customer, group_by | value, breakdown, rows with each group's share of the total, reconciled within ₹1 |
 | `rank` | Metrics | measure, period, by, slice, top, lowest | ranked rows and the leader |
-| `compare_periods` | Metrics, Variance | measure, period, previous / year_on_year / explicit base | both values, change, % change, direction |
+| `compare_periods` | Metrics, Variance | measure, period, previous / year_on_year / explicit base, optional group_by | both values, change, % change, direction; with group_by, every group ranked by its change |
 | `revenue_against_target` | Metrics | period, region | actual, target, gap (₹ and % of target), margin vs margin target |
 | `promotion_cost` | Metrics | promo_id, or region and period | M8 cost: discount % × gross sales, trade discounts excluded |
 | `margin_bridge` | Variance | period, comparison, slice | margin change split into promotional discounts, trade discounts, returns, product cost (pp) |
@@ -121,17 +130,21 @@ Tool errors: `bad_request` (e.g. an unknown measure) goes back to the agent, whi
 
 | Role (`.env`) | Model | Used for | Why |
 | --- | --- | --- | --- |
-| `ORCHESTRATOR_MODEL` | `groq:openai/gpt-oss-120b` | gate (structured output), answer text | strong instruction following and reliable structured output; fast on Groq; short calls, `reasoning_effort=low` |
-| `SPECIALIST_MODEL` | `google_genai:gemini-2.5-flash` | the three agents (tool calling) | dependable tool calling, large context for tool results; a second provider, so one provider's quota or outage doesn't stop a run; thinking off, the tools do the reasoning |
-| `FALLBACK_MODEL` | `groq:qwen/qwen3-32b` | any role when its model fails | Groq-hosted, its own rate limits, supports tool calling and structured output |
+| `ORCHESTRATOR_MODEL` | `groq:openai/gpt-oss-120b` | the gate (structured output): one call per question | strong instruction following and structured output; under a second per call on Groq; `reasoning_effort=low`. Groq's free tier allows it only 100 requests a day, so it makes one call per question and the answer text goes to the specialist model |
+| `SPECIALIST_MODEL` | `google_genai:gemini-3.5-flash-lite` | the three agents (tool calling) and the answer text | picked by testing (December 2026): about 2 s per tool-calling step with the right tool and arguments, where `gemini-3.5-flash` and `gemini-3.6-flash` were as accurate but took 10 to 25 s a call. A second provider, so one provider's quota or outage doesn't stop a run. Thinking set to minimal: the tools do the reasoning |
+| `FALLBACK_MODEL` | `groq:qwen/qwen3.8-27b` | any role when its model fails | the Qwen model Groq serves now (`qwen3-32b` was withdrawn); its own rate limits; tool calling and structured output work. Reasoning off and at most 900 output tokens, because the on-demand tier allows it 1,000 output tokens a minute |
 
-All models run at temperature 0 and are built with `init_chat_model` in `app/llm.py`.
+All models are built with `init_chat_model` in `app/llm.py` and asked for temperature 0. Gemini 3
+models use fixed sampling and ignore temperature, which is acceptable here because the numbers and
+decisions are code. `python -m app check-models` pings each role's model.
 
 ## Failure handling
 
 - **Rate limits (429) and server errors**: the provider SDK retries 4 times with exponential backoff
   (and the server's Retry-After). Then `.with_fallbacks()` tries the fallback model, then the other
-  role's model (the other provider). Every attempt is in `logs/llm_calls.jsonl`.
+  role's model (the other provider). Every attempt is in `logs/llm_calls.jsonl`. Daily limits happen
+  too: on our free-tier key gpt-oss-120b stopped after 100 requests, and runs carried on with the gate
+  on Qwen, which is why the gate fills whatever a model leaves out from the question itself.
 - **Bad model replies**: structured output that doesn't validate fails over to the next model; if every
   model fails, the gate reads the question with rules (`frame_by_rules`). Bad tool arguments come back as
   `bad_request` for the agent to fix. Specialist summaries that fail verify are retried with the
@@ -148,7 +161,11 @@ All models run at temperature 0 and are built with `init_chat_model` in `app/llm
 
 ## Tests and score
 
-- `python -m pytest`: 93 unit tests over every part, no model calls (models are switched off, so the
+- The verify → retry → fallback loop is tested end to end with a scripted specialist that invents a
+  number: one bad summary is retried with the problem as feedback and fixed; one that never improves
+  ends in the fallback with `run_status: degraded` and the right numbers. (In 76 live runs on
+  16 December verify never had to send work back, so these tests are what prove the loop.)
+- `python -m pytest`: 104 unit tests over every part, no model calls (models are switched off, so the
   orchestrator tests exercise the fallbacks).
 - `tests/cases` and `tests/expected`: 20 cases, one per trap or reason code. Their expected answers
   are computed by `tests/make_expected.py` with **pandas over the CSV files**, independently of the
@@ -168,9 +185,10 @@ All models run at temperature 0 and are built with `init_chat_model` in `app/llm
 | T10, T12, T14 | marketing spend, October 2026, city level → `DATA_NOT_AVAILABLE` |
 | T11 | write request → `WRITE_REQUEST_REFUSED` |
 | T13, T18 | "last year", "profit" alone → `AMBIGUOUS_QUESTION` |
-| T15, T16, T20 | category ranking (H1 FY27), Snacks incl. P-101, gross sales (M1) |
+| T15, T16 | category ranking by gross sales (M1, H1 FY27), Snacks incl. P-101 |
 | T17 | Central's "grew strongly" against +0.73% |
 | T19 | why revenue fell: revenue bridge |
+| T20 | which region's margin fell the most: ranking by change |
 
 `score_case` (`app/scoring.py`) averages the scored fields: decision, reason_code (any accepted),
 amount within tolerance, key_numbers found among the figures and amount, must_cite found in
