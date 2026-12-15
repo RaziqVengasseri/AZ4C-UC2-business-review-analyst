@@ -35,12 +35,14 @@ def load_env_file(path: Path) -> None:
 
 load_env_file(CODE_DIR / ".env")
 
-DATA_DIR = Path(os.environ.get("DATA_DIR", REPO_DIR))
+DATA_DIR = Path(os.environ.get("DATA_DIR") or REPO_DIR)  # an empty DATA_DIR= line means the default too
 
 
 def run_case(case: dict, auto_approve: bool) -> dict:
     """Run one case end to end and return its result (format: ../schema/result.schema.json)."""
-    raise NotImplementedError("Build your system here.")
+    from .graph import run  # imported here so `--help` stays fast
+
+    return run(case, auto_approve)
 
 
 def approve(run_id: str, action: str) -> None:
@@ -49,8 +51,10 @@ def approve(run_id: str, action: str) -> None:
 
 
 def score_case(result: dict, expected: dict) -> float:
-    """Score one result against its expected answer, from 0 to 1."""
-    raise NotImplementedError("Write your scoring here.")
+    """Score one result against its expected answer, from 0 to 1 (see app/scoring.py)."""
+    from .scoring import score
+
+    return score(result, expected)
 
 
 def cmd_run(args) -> None:
@@ -59,6 +63,11 @@ def cmd_run(args) -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"{result['case_id']}: {result.get('decision', '-')} {result.get('reason_code', '')} "
+          f"[{result.get('run_status')}] -> {out}")
+    if result.get("run_status") == "failed":
+        print(f"Run failed: {result.get('error')}", file=sys.stderr)
+        sys.exit(1)
 
 
 def cmd_eval(args) -> None:
@@ -92,7 +101,14 @@ def cmd_approve(args) -> None:
     approve(args.run_id, args.action)
 
 
+def cmd_check_models(args) -> None:
+    from . import llm
+    print("\n".join(llm.check()))
+
+
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252, which has no ₹
+        stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(prog="python -m app", description="UC2: Business review analyst")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -110,6 +126,9 @@ def main() -> None:
     p.add_argument("run_id")
     p.add_argument("--action", required=True, choices=["approve", "reject", "change"])
     p.set_defaults(func=cmd_approve)
+
+    p = sub.add_parser("check-models", help="send one short prompt to each role's model")
+    p.set_defaults(func=cmd_check_models)
 
     args = parser.parse_args()
     args.func(args)
