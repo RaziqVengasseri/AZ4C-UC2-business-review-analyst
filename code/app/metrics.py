@@ -47,6 +47,8 @@ def value_of(measure: str, s: dict) -> float | None:
 def breakdown(s: dict) -> dict:
     """The building blocks behind a number, so the controller can check the arithmetic (RS3)."""
     out = {
+        "units_sold": s["units_sold"],
+        "units_returned": s["units_returned"],
         "gross_sales": r2(s["gross_sales"]),
         "discounts": r2(s["discounts"]),
         "line_net_revenue": r2(s["line_net_revenue"]),
@@ -106,8 +108,8 @@ def get_metric(measure: str, start: str, end: str, filters: dict | None = None,
 
 def _group_row(group_by: str, measure: str, s: dict, with_breakdown: bool) -> dict:
     row = {group_by: s[group_by]}
-    if group_by == "product":
-        row["product_name"] = s["product_name"]
+    if f"{group_by}_name" in s:  # products and customers carry their name
+        row[f"{group_by}_name"] = s[f"{group_by}_name"]
     row["value"] = r2(value_of(measure, s))
     if with_breakdown:
         row["breakdown"] = breakdown(s)
