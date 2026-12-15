@@ -38,6 +38,7 @@ def read_question(question: str) -> tuple[QuestionFrame, str]:
         c = catalog.get()
         system = prompts.GATE.format(first_month=c.first_month, last_month=c.last_month,
                                      regions=", ".join(c.regions), channels=", ".join(c.channels),
+                                     promotions="; ".join(c.summary()["promotions"]),
                                      not_held="; ".join(catalog.NOT_HELD.values()))
         model = llm.chat("orchestrator", lambda m: m.with_structured_output(QuestionFrame))
         frame = model.invoke([SystemMessage(system), HumanMessage(f"Question: {question}")],
@@ -72,6 +73,12 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
         return _exit("AMBIGUOUS_QUESTION", f"Please say which one you mean: {e} (RS7).", ["RS7"]), frame, []
 
     frame.measures = [m for m in (_measure(x) for x in frame.measures) if m]
+    if frame.promo_id and not re.fullmatch(r"PR-\d{2}", frame.promo_id.upper()):  # a name, not an ID
+        frame.promo_id = promo_by_name(frame.promo_id, frame.region, frame.periods)
+    elif frame.promo_id:
+        frame.promo_id = frame.promo_id.upper()
+    elif frame.intent == "promotion":
+        frame.promo_id = promo_by_name(question, frame.region, frame.periods)
     if frame.ambiguous:
         return _ambiguous(frame.ambiguity or "the period or the measure"), frame, []
     if not frame.measures and frame.intent not in NEEDS_NO_MEASURE:
@@ -93,6 +100,19 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
                              f"{_label(c.last_month)}; {_label(lost[0])} to {_label(lost[-1])} is missing)",
                              ["finance_calendar"]), frame, found
     return None, frame, found
+
+
+def promo_by_name(text: str, region: str | None = None, period_texts: list[str] | None = None) -> str | None:
+    """A promotion ID from its name ("Festive Saver" -> PR-11). Names can repeat (Diwali Dhamaka ran in
+    North and West): the region or a year in the question picks one; otherwise None."""
+    t = text.lower()
+    found = [p for p in catalog.get().promotions if p["name"].lower() in t]
+    if region:
+        found = [p for p in found if p["region"] == region] or found
+    years = {y for x in (period_texts or []) + [t] for y in re.findall(r"20\d{2}", x)}
+    if len(found) > 1 and years:
+        found = [p for p in found if p["start_date"][:4] in years] or found
+    return found[0]["promo_id"] if len(found) == 1 else None
 
 
 def _measure(word: str) -> str | None:
@@ -164,6 +184,10 @@ def frame_by_rules(question: str) -> QuestionFrame:
                 setattr(frame, dim, value)
     if m := re.search(r"\bpr-\d{2}\b", q):
         frame.promo_id = m.group(0).upper()
+    else:
+        frame.promo_id = promo_by_name(q, frame.region, found_periods)
+    if len(found_periods) >= 2 and frame.comparison != "year_on_year":
+        frame.comparison = "explicit"
     if m := re.search(r"\b(?:which|what|top|best|worst)\s+(?:\w+\s+)?(region|channel|category|brand|product|"
                       r"customer|month)", q):
         frame.group_by = m.group(1)

@@ -1,0 +1,19 @@
+{
+  "case_id": "UC2-T17",
+  "decision": "answered",
+  "reason_code": [
+    "ANSWERED"
+  ],
+  "amount": null,
+  "key_numbers": [
+    {
+      "value": 0.73,
+      "tolerance": 0.05
+    }
+  ],
+  "must_cite": [
+    "2026-06_central",
+    "RS4"
+  ],
+  "needs_human": true
+}

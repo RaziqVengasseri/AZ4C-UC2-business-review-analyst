@@ -1,0 +1,38 @@
+{
+  "case_id": "UC2-T03",
+  "decision": "answered",
+  "reason_code": [
+    "ANSWERED"
+  ],
+  "amount": null,
+  "key_numbers": [
+    {
+      "value": 34.67,
+      "tolerance": 0.05
+    },
+    {
+      "value": 20.25,
+      "tolerance": 0.05
+    },
+    {
+      "value": 14.42,
+      "tolerance": 0.05
+    },
+    {
+      "value": 4.13,
+      "tolerance": 0.05
+    },
+    {
+      "value": 19.05,
+      "tolerance": 0.05
+    }
+  ],
+  "must_cite": [
+    "order_lines",
+    "returns",
+    "PR-11",
+    "2026-09_south",
+    "RS4"
+  ],
+  "needs_human": true
+}

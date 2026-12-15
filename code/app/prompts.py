@@ -13,6 +13,8 @@ net_cogs (M4) | gross_margin_pct (M5; "margin" alone means this) | gross_profit 
 contribution_margin (M6) | freight_cost | refunds | units_sold.
 Revenue against target is M7 (intent "target"). Promotion cost is M8 (intent "promotion").
 
+Promotions: {promotions}
+
 Not held: {not_held}
 
 Rules:

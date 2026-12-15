@@ -29,6 +29,8 @@ def make_plan(frame: QuestionFrame, found: list[periods.Period]) -> Plan:
     texts = [_text(p) for p in ordered]
     period = texts[0] if texts else None
     comparison = f.comparison if f.comparison in ("previous", "year_on_year", "explicit") else "previous"
+    if len(texts) >= 2 and comparison != "year_on_year":
+        comparison = "explicit"  # two named periods: compare them with each other
     if comparison == "explicit" and len(texts) < 2:
         comparison = "previous"
     base = texts[1] if comparison == "explicit" else None

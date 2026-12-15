@@ -1,0 +1,23 @@
+{
+  "case_id": "UC2-T04",
+  "decision": "answered",
+  "reason_code": [
+    "ANSWERED"
+  ],
+  "amount": null,
+  "key_numbers": [
+    {
+      "value": 31.33,
+      "tolerance": 0.05
+    },
+    {
+      "value": 32.73,
+      "tolerance": 0.05
+    }
+  ],
+  "must_cite": [
+    "order_lines",
+    "returns"
+  ],
+  "needs_human": true
+}

@@ -1,0 +1,22 @@
+{
+  "case_id": "UC2-T07",
+  "decision": "answered",
+  "reason_code": [
+    "ANSWERED"
+  ],
+  "amount": {
+    "value": 1214436.82,
+    "tolerance": 1.0
+  },
+  "key_numbers": [
+    {
+      "value": 1214436.82,
+      "tolerance": 1.0
+    }
+  ],
+  "must_cite": [
+    "PR-11",
+    "M8"
+  ],
+  "needs_human": true
+}
