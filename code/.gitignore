@@ -1,0 +1,5 @@
+# Learning notes are for me, not part of the submission
+learning/
+# Runtime output: every run writes its own logs and traces
+logs/
+.pytest_cache/
