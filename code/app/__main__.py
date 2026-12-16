@@ -4,6 +4,7 @@
     python -m app run --case <case.json> --out <result.json> --auto-approve
     python -m app approve <run_id> --action approve|reject|change
     python -m app eval --cases tests/cases
+    python -m app ui                 (a chat page that shows every step of each run as it happens)
 
 Keep the command names and options. Everything behind them is yours to build,
 in this package or in modules it imports.
@@ -119,6 +120,11 @@ def cmd_check_models(args) -> None:
     print("\n".join(llm.check()))
 
 
+def cmd_ui(args) -> None:
+    from .ui import serve
+    serve(args.port, open_browser=not args.no_browser)
+
+
 def main() -> None:
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252, which has no ₹
         stream.reconfigure(encoding="utf-8", errors="replace")
@@ -143,6 +149,11 @@ def main() -> None:
 
     p = sub.add_parser("check-models", help="send one short prompt to each role's model")
     p.set_defaults(func=cmd_check_models)
+
+    p = sub.add_parser("ui", help="ask questions on a chat page and watch every step (this computer only)")
+    p.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (default 8765)")
+    p.add_argument("--no-browser", action="store_true", help="don't open the page in the browser")
+    p.set_defaults(func=cmd_ui)
 
     args = parser.parse_args()
     args.func(args)

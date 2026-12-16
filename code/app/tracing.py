@@ -2,6 +2,11 @@
 
 Nodes, model calls, tool calls and verification results each add an event, so a reviewer can
 replay a run step by step. The result's trace_id is the file name.
+
+A live viewer (the chat page, app/ui.py) can listen() to a run while it happens. It gets every
+trace event, plus detail that stays out of the trace file: each node's start and end, each SQL
+query, each model prompt and reply, each tool's data (publish(), and event()'s _live argument).
+With no listener, publish() does nothing.
 """
 import json
 import time
@@ -12,6 +17,7 @@ from pathlib import Path
 from . import config
 
 current = {"trace_id": "", "case_id": "", "started": 0.0, "events": [], "queries": []}
+_listeners: list = []  # live viewers: each is called with every event as it happens
 
 
 def start(case_id: str) -> str:
@@ -34,9 +40,36 @@ def queries() -> list[str]:
     return list(dict.fromkeys(current["queries"]))
 
 
-def event(kind: str, **data) -> None:
-    """Add one step to the trace, stamped with seconds since the run began."""
-    current["events"].append({"t": round(time.time() - current["started"], 3), "kind": kind, **data})
+def event(kind: str, _live: dict | None = None, **data) -> None:
+    """Add one step to the trace, stamped with seconds since the run began. `_live` is extra detail
+    for a live viewer only (a model's prompt, a tool's data): it is not written to the trace file."""
+    step = {"t": round(time.time() - current["started"], 3), "kind": kind, **data}
+    current["events"].append(step)
+    _send({**step, **(_live or {})})
+
+
+def publish(kind: str, **data) -> None:
+    """A step only a live viewer sees (a node starting, one SQL query, a model call starting)."""
+    if _listeners:
+        _send({"t": round(time.time() - current["started"], 3), "kind": kind, **data})
+
+
+def listen(viewer) -> None:
+    """Call viewer(step) with every step from now on, until unlisten(viewer)."""
+    _listeners.append(viewer)
+
+
+def unlisten(viewer) -> None:
+    if viewer in _listeners:
+        _listeners.remove(viewer)
+
+
+def _send(step: dict) -> None:
+    for viewer in list(_listeners):
+        try:
+            viewer(step)
+        except Exception:  # a viewer never stops a run
+            pass
 
 
 def save(result: dict, extra: dict | None = None) -> Path:

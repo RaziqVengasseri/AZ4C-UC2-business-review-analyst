@@ -21,7 +21,7 @@ from typing import Literal
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field, ValidationError
 
-from . import bridge, catalog, comparisons, db, documents, evidence, metrics, periods
+from . import bridge, catalog, comparisons, db, documents, evidence, metrics, periods, tracing
 from .errors import BadRequest, DataNotHeld
 from .numbers import pct, r2
 
@@ -356,6 +356,7 @@ IMPLEMENTATIONS = {
 
 def call(name: str, args: dict) -> dict:
     """Run one tool and return its envelope. Never raises."""
+    tracing.publish("tool_start", tool=name, args=args or {})  # for a live viewer only
     try:
         catalog.get()  # load the lists first, so the envelope shows only this tool's own queries
     except Exception as e:

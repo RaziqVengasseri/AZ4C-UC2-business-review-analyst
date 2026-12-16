@@ -54,6 +54,7 @@ def query(sql: str, params: tuple | list = (), purpose: str = "") -> list[dict]:
     started = time.perf_counter()
     with closing(connect()) as con:
         rows = [dict(row) for row in con.execute(sql, list(params))]
+    ms = round((time.perf_counter() - started) * 1000, 1)
     text = as_text(sql, params)
     tracing.current["queries"].append(text)
     for ran in _collectors:
@@ -65,8 +66,9 @@ def query(sql: str, params: tuple | list = (), purpose: str = "") -> list[dict]:
         "purpose": purpose,
         "sql": text,
         "rows": len(rows),
-        "ms": round((time.perf_counter() - started) * 1000, 1),
+        "ms": ms,
     })
+    tracing.publish("sql", purpose=purpose, sql=text, rows=len(rows), ms=ms)  # for a live viewer only
     return rows
 
 

@@ -40,7 +40,8 @@ warnings.filterwarnings("ignore", message=r".*is served by.*")
 
 
 class LLMCallLogger(BaseCallbackHandler):
-    """One JSON line per model call: which node, which model, how long, tokens, ok or error."""
+    """One JSON line per model call: which node, which model, how long, tokens, ok or error.
+    A live viewer (the chat page) also sees each call's prompt and reply; the log files don't."""
 
     def __init__(self):
         self.started: dict = {}
@@ -53,6 +54,9 @@ class LLMCallLogger(BaseCallbackHandler):
             "model": (metadata or {}).get("model") or params.get("model") or params.get("model_name", ""),
             "messages": len(messages[0]) if messages else 0,
         }
+        start = self.started[run_id]
+        tracing.publish("llm_start", node=start["node"], model=start["model"],
+                        prompt=[preview(m) for m in (messages[0] if messages else [])])
 
     def on_llm_end(self, response, *, run_id, **kwargs):
         start = self.started.pop(run_id, {})
@@ -60,13 +64,14 @@ class LLMCallLogger(BaseCallbackHandler):
         usage = getattr(message, "usage_metadata", None) or {}
         self._write(start, status="ok",
                     input_tokens=usage.get("input_tokens"), output_tokens=usage.get("output_tokens"),
-                    tool_calls=[c["name"] for c in getattr(message, "tool_calls", None) or []])
+                    tool_calls=[c["name"] for c in getattr(message, "tool_calls", None) or []],
+                    _live={"reply": preview(message) if message is not None else None})
 
     def on_llm_error(self, error, *, run_id, **kwargs):
         start = self.started.pop(run_id, {})
         self._write(start, status="error", error=f"{type(error).__name__}: {str(error)[:300]}")
 
-    def _write(self, start: dict, **fields):
+    def _write(self, start: dict, _live: dict | None = None, **fields):
         record = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "trace_id": tracing.current["trace_id"], "case_id": tracing.current["case_id"],
@@ -74,10 +79,24 @@ class LLMCallLogger(BaseCallbackHandler):
             "ms": round((time.perf_counter() - start["t0"]) * 1000) if "t0" in start else None,
             **fields,
         }
-        tracing.event("llm_call", **{k: v for k, v in record.items() if k not in ("ts", "trace_id", "case_id")})
+        tracing.event("llm_call", _live=_live,
+                      **{k: v for k, v in record.items() if k not in ("ts", "trace_id", "case_id")})
         LLM_LOG.parent.mkdir(parents=True, exist_ok=True)
         with LLM_LOG.open("a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+PREVIEW_CHARS = 6000  # a long prompt (the gate's lists of regions, promotions...) is cut for the viewer
+
+
+def preview(message) -> dict:
+    """One chat message for a live viewer: its role, text, and any tool calls it makes."""
+    text = text_of(message)
+    item = {"role": getattr(message, "type", "message"),
+            "text": text if len(text) <= PREVIEW_CHARS else text[:PREVIEW_CHARS] + f" … [{len(text):,} characters]"}
+    if getattr(message, "tool_calls", None):
+        item["tool_calls"] = [{"name": c.get("name"), "args": c.get("args")} for c in message.tool_calls]
+    return item
 
 
 LOGGER = LLMCallLogger()

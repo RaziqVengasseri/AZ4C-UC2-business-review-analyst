@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business review analyst</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='white' font-family='Arial'%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/chat.css">
+<script src="/static/chat.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">₹</div>
+    <div>
+      <h1>Business review analyst</h1>
+      <p class="sub">Sales, margin, target and promotion questions, answered from the data</p>
+    </div>
+  </div>
+  <div class="controls">
+    <label class="toggle" title="Open each answer's backend log as soon as the run starts">
+      <input type="checkbox" id="opt-open-logs"><span>Open logs</span>
+    </label>
+    <label class="toggle" title="Skip the finance controller's approval step (like --auto-approve)">
+      <input type="checkbox" id="opt-auto-approve"><span>Auto-approve</span>
+    </label>
+    <div class="menu">
+      <button type="button" id="btn-runs" class="ghost" aria-haspopup="true" aria-expanded="false">Past runs ▾</button>
+      <div id="runs-menu" class="menu-panel" hidden></div>
+    </div>
+    <button type="button" id="btn-clear" class="ghost" title="Clear this page (runs stay under Past runs)">New chat</button>
+  </div>
+</header>
+
+<main id="thread">
+  <section id="welcome" class="welcome">
+    <h2>Ask a question about the business</h2>
+    <p>Every answer comes with a <b>Backend log</b>: open it to watch each step between your question and the
+      answer as it happens, from the model reading the question to the SQL it runs, the checks on every number,
+      the approval and the filed report.</p>
+    <div id="models" class="models"></div>
+    <p class="chips-label">Try a sample question</p>
+    <div id="samples" class="chips"></div>
+  </section>
+</main>
+
+<footer class="composer">
+  <form id="ask-form" autocomplete="off">
+    <textarea id="question" rows="1" maxlength="1000" aria-label="Your question"
+      placeholder="Ask about sales, margins, targets or promotions…"></textarea>
+    <button type="submit" id="btn-send" class="primary">Ask</button>
+  </form>
+  <p class="hint">Enter to ask · Shift+Enter for a new line · runs on this computer: only the model calls leave it</p>
+</footer>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

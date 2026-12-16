@@ -22,7 +22,8 @@ python -m app check-models             # one short prompt to each role's model
 python -m app run --case ../samples/UC2-S01.json --out out/UC2-S01.json --auto-approve
 python -m app eval --cases ../samples
 python -m app eval --cases tests/cases # writes tests/score.json
-python -m pytest                       # 109 unit tests, no model calls, about 1 minute
+python -m app ui                       # optional: the chat page with each run's backend log
+python -m pytest                       # 131 unit tests, no model calls, about 1 minute
 ```
 
 **Approval (Part B).** The finance controller approves every answer before it goes into the
@@ -40,6 +41,23 @@ in `logs/checkpoints.sqlite` (a local file, `SqliteSaver`, restoring only our ow
 `approve` resumes it from a new process. `eval` always approves automatically. A question that ends
 with `cannot_answer` has nothing to approve and is filed straight away. The run ID is the result's
 `trace_id`.
+
+**Chat page (optional).** `python -m app ui` opens `http://127.0.0.1:8765/` in the browser: ask a
+question, read the answer with its citations, figures, SQL and filed report, and approve, reject or ask
+for a change. Under each answer a **Backend log** (open or hide it) shows every step as it happens:
+each graph node and how long it took; the gate's model call (its prompt and structured reply) and the
+frame code made of it; the plan; every model call of each specialist and every tool call with its
+arguments, the data it returned and its SQL; verify; the answer checks; the approval pause and resume;
+the schema check and the filed report. Fallbacks show up too (a model's 429 and the next model taking
+over). Runs asked on the page are kept in `logs/ui_runs/` and can be shown again under **Past runs**
+without calling a model.
+
+It is built on the standard library (`http.server`, no extra package), listens on 127.0.0.1 only,
+refuses requests whose `Host` or `Origin` is another site, and the page loads nothing from the internet
+(its Content-Security-Policy allows only its own files). It runs the same graph as `run` and `approve`.
+The live detail comes from `tracing.listen()`: each node's start and end (`graph.watched`), each SQL
+query (`db.py`), each model prompt and reply (`llm.py`) and each tool's data (`specialists.py`) go to
+the page as they happen and stay out of the trace files. One run at a time.
 
 - The data pack is read from `DATA_DIR` (default: the repository root, which holds `data/`, `docs/`
   and `schema/`). PowerShell: `$env:DATA_DIR = "C:\path\to\pack"`; bash: `DATA_DIR=/path/to/pack python -m app ...`.
@@ -61,6 +79,7 @@ What a run writes (nothing else is ever written; the database is opened read-onl
 | `logs/traces/<trace_id>.json` | the run step by step: gate, plan, every model call, tool call and check |
 | `logs/llm_calls.jsonl` | one line per model call: node, model, time, tokens, ok or error |
 | `logs/checkpoints.sqlite` | the state of runs waiting for approval |
+| `logs/ui_runs/<trace_id>.jsonl` | chat page only: every step of the run as the page showed it |
 
 ## Design
 
@@ -193,8 +212,11 @@ decisions are code. `python -m app check-models` pings each role's model.
   16 December verify never had to send work back, so these tests are what prove the loop.)
 - Approval is tested end to end (models off): a run waits and files nothing; approve files the report;
   reject writes nothing; change rewrites and asks again; a `cannot_answer` result needs no approval.
-- `python -m pytest`: 110 unit tests over every part, no model calls (models are switched off, so the
-  orchestrator tests exercise the fallbacks).
+- `python -m pytest`: 131 unit tests over every part, no model calls (models are switched off, so the
+  orchestrator tests exercise the fallbacks). `tests/test_ui.py` runs the chat page's server on a free
+  port: a question streams every step and waits for approval; approve files the report, reject writes
+  nothing; a refused change needs no approval; bad requests, a second run at once and requests from
+  another site are refused; the page loads nothing from the internet.
 - `tests/cases` and `tests/expected`: 20 cases, one per trap or reason code. Their expected answers
   are computed by `tests/make_expected.py` with **pandas over the CSV files**, independently of the
   app's SQL, so the eval compares two separate implementations of the metric definitions.

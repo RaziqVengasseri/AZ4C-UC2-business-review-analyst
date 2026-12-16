@@ -11,13 +11,15 @@
     approval -> write_answer              "change": rewritten with the controller's note, then asked again
 
 The routing functions (after_gate, next_specialist, after_verify, after_approval) are plain code:
-the orchestrator decides what runs next from the state, never by asking a model.
+the orchestrator decides what runs next from the state, never by asking a model. Each node is
+wrapped by watched(), which tells a live viewer (the chat page, app/ui.py) when it starts and ends.
 
 Approval (Part B): the finance controller approves every answer before it goes into the leadership
 report. Without --auto-approve the run pauses in the approval node (LangGraph interrupt). Its state
 is kept in logs/checkpoints.sqlite, so `python -m app approve <run_id>` can resume it from another
 process. Evals and --auto-approve use a graph without a checkpointer and never pause.
 """
+import time
 from contextlib import contextmanager
 from typing import TypedDict
 
@@ -224,17 +226,30 @@ def after_approval(state: State) -> str:
     return "save"
 
 
+def watched(name: str, node):
+    """The node, telling a live viewer (the chat page) when it starts and how long it took."""
+    def run_node(state: State) -> dict:
+        tracing.publish("node_start", node=name)
+        started = time.perf_counter()
+        try:
+            return node(state)
+        finally:  # also when approval pauses the run (interrupt() raises)
+            tracing.publish("node_end", node=name, ms=round((time.perf_counter() - started) * 1000))
+    run_node.__name__ = name
+    return run_node
+
+
 def build_graph() -> StateGraph:
     g = StateGraph(State)
-    g.add_node("gate", gate_node)
-    g.add_node("plan", plan_node)
+    g.add_node("gate", watched("gate", gate_node))
+    g.add_node("plan", watched("plan", plan_node))
     for name in SPECIALISTS:
-        g.add_node(name, specialist_node(name))
-    g.add_node("verify", verify_node)
-    g.add_node("fallback", fallback_node)
-    g.add_node("write_answer", write_node)
-    g.add_node("approval", approval_node)
-    g.add_node("save", save_node)
+        g.add_node(name, watched(name, specialist_node(name)))
+    g.add_node("verify", watched("verify", verify_node))
+    g.add_node("fallback", watched("fallback", fallback_node))
+    g.add_node("write_answer", watched("write_answer", write_node))
+    g.add_node("approval", watched("approval", approval_node))
+    g.add_node("save", watched("save", save_node))
 
     g.add_edge(START, "gate")
     g.add_conditional_edges("gate", after_gate, ["plan", "write_answer"])
@@ -271,6 +286,7 @@ def run(case: dict, auto_approve: bool = False) -> dict:
     case_id = case["case_id"]
     question = (case.get("input") or {}).get("question", "")
     trace_id = tracing.start(case_id)
+    tracing.publish("run_started", trace_id=trace_id, case_id=case_id, question=question, auto_approve=auto_approve)
     catalog.reset()  # reload the lists, so this run's queries include them
     inputs = {"case_id": case_id, "question": question, "trace_id": trace_id, "auto_approve": auto_approve}
     try:
@@ -296,6 +312,8 @@ def approve(run_id: str, action: str, note: str | None = None) -> dict:
         if "approval" not in snapshot.next:
             raise ValueError(f"run {run_id} is not waiting for approval")
         tracing.resume(run_id, snapshot.values["case_id"])
+        tracing.publish("run_resumed", trace_id=run_id, case_id=snapshot.values["case_id"],
+                        question=snapshot.values["question"], action=action, note=note)
         result = _invoke(graph, Command(resume={"action": action, "note": note}), run_id)
     tracing.save(result, {"question": snapshot.values["question"]})
     return result
