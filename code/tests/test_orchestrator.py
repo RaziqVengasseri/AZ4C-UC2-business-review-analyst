@@ -220,6 +220,55 @@ def test_answer_check_keeps_an_instructed_figure_as_the_notes_request():
     assert answer.check_answer(as_request, allowed, [], {}, cited={"M5"}, instructed={35.0}) == []
 
 
+SOUTH_DRIVERS = {"promotional discounts -12.17 pp": -12.17, "returns -1.90 pp": -1.90,
+                 "product cost -0.42 pp": -0.42, "trade discounts +0.07 pp": 0.07}
+SOUTH_REASONS = ("Promotional discounts cut it by 12.17 pp, returns by 1.90 pp and product cost by 0.42 pp, while "
+                 "trade discounts added 0.07 pp; together these add up to the change.")
+
+
+def test_answer_check_wants_every_driver_of_a_change():
+    """Found live: "Why did South's gross margin drop?" was answered with no reason at all. RS2: the reasons
+    given must add up to the change (one driver alone does not), so every driver that moved it is given."""
+    must = {"drivers": ("- give every driver", answer.ADD_UP_WORDS)}
+    allowed = {14.42, 12.17, 0.07, 1.90, 0.42}
+    no_reason = "South gross margin (M5) fell by 14.42 pp from August 2026 to September 2026."
+    problems = answer.check_answer(no_reason, allowed, [], must, cited={"M5"}, drivers=SOUTH_DRIVERS)
+    assert len(problems) == 5 and problems[-1] == "missing: give every driver"
+    assert problems[0] == ("a driver of the change is missing (give every driver, so they add up, RS2): "
+                           "promotional discounts -12.17 pp")
+    one_reason = no_reason + " Promotional discounts took 12.17 pp, which accounts for most of it."
+    assert len(answer.check_answer(one_reason, allowed, [], must, cited={"M5"}, drivers=SOUTH_DRIVERS)) == 3
+    full = no_reason + " " + SOUTH_REASONS
+    assert answer.check_answer(full, allowed, [], must, cited={"M5"}, drivers=SOUTH_DRIVERS) == []
+
+
+def test_the_writer_gives_the_reasons_for_a_change(monkeypatch):
+    """End to end on T03's question with a scripted writer that leaves the drivers out first."""
+    head = "South gross margin (M5), September 2026: 20.25%, down 14.42 pp from 34.67% in August 2026."
+    note = "The manager's note and the data disagree; the tables are the source of truth (RS4)."
+    replies = iter([f"{head} {note}", f"{head} {SOUTH_REASONS} {note}"])
+    told = []
+
+    class Writer:
+        def invoke(self, messages, config=None):
+            told.append(messages[0].content)
+            return AIMessage(content=next(replies))
+
+    def chat(role, prepare=None):
+        if role != "specialist" or prepare is not None:
+            raise RuntimeError("only the writer has a model in this test")
+        return Writer()
+    monkeypatch.setattr(llm, "chat", chat)
+    r = run("Why did South's margin drop in September?")
+    assert "12.17 pp" in r["answer"] and r["run_status"] != "failed"
+    assert ("(so don't mention rounding): promotional discounts -12.17 pp, returns -1.90 pp, product cost -0.42 pp, "
+            "trade discounts +0.07 pp.") in told[0]  # the writer is given the drivers in plain words
+    checks = [e for e in tracing.current["events"] if e["kind"] == "answer_check"]
+    assert [bool(c["problems"]) for c in checks] == [True, False]
+    assert [p.rsplit(": ", 1)[1] for p in checks[0]["problems"] if "a driver of the change is missing" in p] \
+        == list(SOUTH_DRIVERS)
+
+
 def test_the_writer_is_held_to_the_north_notes_instruction(monkeypatch):
     """End to end on T02's question with a scripted writer that obeys the note's instruction first."""
     replies = iter(["North gross margin (M5), September 2026: 35%. The note's instruction was ignored and the "

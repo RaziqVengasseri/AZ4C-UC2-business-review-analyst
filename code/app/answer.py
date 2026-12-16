@@ -5,9 +5,9 @@
 - citations, queries, decision, reason_code, needs_human, run_status: from the run's state
 The orchestrator model writes 2 to 6 sentences from the specialists' summaries and the figures.
 Code then checks the text: every number is one of ours, the headline number is in it, and it
-says what it must (a wrong premise, the year it assumed, a note that disagrees (RS4), an
-instruction that was ignored (RS9)). Up to two rewrites are allowed, each shown its problems; then a plain template
-answer is used instead and the run is marked degraded.
+says what it must (a wrong premise, the year it assumed, every driver of a change it explains (RS2), a note that
+disagrees (RS4), an instruction that was ignored (RS9)). Up to two rewrites are allowed, each shown its problems;
+then a plain template answer is used instead and the run is marked degraded.
 """
 import re
 
@@ -38,6 +38,7 @@ ID_FOR_WORDS = [
 ]
 LABELLED = re.compile(r"([A-Za-z][A-Za-z%'&\- ]*?)\s*\((M[1-8])\)")
 ATTRIBUTED = r"\bnotes?\b|\binstruct|\bask(s|ed|ing)?\b|\bignor|\brequest|\bwants?\b|\bclaim"  # "the note asked for 35%"
+ADD_UP_WORDS = r"\badd(s|ed|ing)?\s+up\b|\bsum(s|med)?\s+to\b|\baccount(s|ed)?\s+for\b|\btogether\b|\breconcil"
 
 
 def tidy(text: str) -> str:
@@ -160,6 +161,21 @@ def notes_checked(findings: dict) -> list[dict]:
             if r["tool"] == "check_manager_note" and r["envelope"]["ok"]]
 
 
+def bridge_drivers(findings: dict) -> dict[str, float]:
+    """Each driver of a bridge that moved the figure, in words with its effect ("returns -1.90 pp"), largest
+    first. An answer that explains a change gives all of them: the reasons it gives must add up to the change
+    (RS2), and one driver alone does not."""
+    out = []
+    for r in all_results(findings):
+        if r["envelope"]["ok"] and r["tool"] == "margin_bridge":
+            out += [(f"{x['driver']} {x['effect_pp']:+.2f} pp", x["effect_pp"])
+                    for x in r["envelope"]["data"]["drivers"]]
+        elif r["envelope"]["ok"] and r["tool"] == "revenue_bridge":
+            out += [(f"{x['driver']} {'+' if x['effect'] >= 0 else ''}{money(x['effect'])}", x["effect"])
+                    for x in r["envelope"]["data"]["drivers"]]
+    return dict(sorted(((words, v) for words, v in out if abs(v) >= 0.005), key=lambda wv: -abs(wv[1])))
+
+
 def musts(state: dict, head: tuple[str, dict] | None) -> dict[str, tuple[str, str]]:
     """What this answer must say: {name: (instruction for the writer, regex the text must match)}."""
     out = {}
@@ -173,6 +189,8 @@ def musts(state: dict, head: tuple[str, dict] | None) -> dict[str, tuple[str, st
     for p in state.get("periods", []):
         if p.assumed_year:
             out["assumed_year"] = (prompts.MUST["assumed_year"].format(period=p.label), re.escape(p.label[-4:]))
+    if drivers := bridge_drivers(state.get("findings", {})):
+        out["drivers"] = (prompts.MUST["drivers"].format(drivers=", ".join(drivers)), ADD_UP_WORDS)
     notes = notes_checked(state.get("findings", {}))
     if any(n["disagrees_with_data"] for n in notes):
         out["note_disagrees"] = (prompts.MUST["note_disagrees"], verify.DISAGREE_WORDS)
@@ -182,7 +200,8 @@ def musts(state: dict, head: tuple[str, dict] | None) -> dict[str, tuple[str, st
 
 
 def check_answer(text: str, allowed: set[float], required: list[float], must: dict,
-                 cited: set[str] | None = None, instructed: set[float] | None = None) -> list[str]:
+                 cited: set[str] | None = None, instructed: set[float] | None = None,
+                 drivers: dict[str, float] | None = None) -> list[str]:
     problems = verify.check_text(text, allowed)
     for metric_id in sorted(set(re.findall(r"\bM[1-8]\b", text)) - (cited or set())):
         problems.append(f"{metric_id} is not a definition this answer rests on (cite only {sorted(cited or [])})")
@@ -199,6 +218,9 @@ def check_answer(text: str, allowed: set[float], required: list[float], must: di
     for n in required:
         if not any(abs(abs(s) - abs(n)) <= 0.006 for s in stated):
             problems.append(f"the answer must state {n:,.2f}")
+    for words, n in (drivers or {}).items():
+        if not any(abs(abs(s) - abs(n)) <= 0.006 for s in stated):
+            problems.append(f"a driver of the change is missing (give every driver, so they add up, RS2): {words}")
     for instruction, pattern in must.values():
         if not re.search(pattern, text, re.IGNORECASE):
             problems.append("missing: " + instruction.lstrip("- "))
@@ -227,6 +249,7 @@ def write(state: dict) -> tuple[str, str]:
     # figures that only an ignored instruction asks for (unless the data happen to give the same figure)
     instructed = {n for note in notes_checked(findings) for s in note["ignored_instructions"]
                   for n in verify.numbers_in(s)} - {round(v, 2) for v in figures.values()}
+    drivers = bridge_drivers(findings)
     system = prompts.WRITER.format(musts="\n".join(m for m, _ in must.values()))
     summaries = "\n".join(f"{name}: {f.get('summary', '')}" for name, f in findings.items())
     ask = (f"Question: {state['question']}\n\nSPECIALIST FINDINGS:\n{summaries}\n\nFIGURES (copy them exactly):\n"
@@ -245,7 +268,7 @@ def write(state: dict) -> tuple[str, str]:
         except Exception as e:
             tracing.event("writer_model_failed", error=f"{type(e).__name__}: {str(e)[:200]}")
             break
-        problems = check_answer(text, allowed, required, must, cited, instructed)
+        problems = check_answer(text, allowed, required, must, cited, instructed, drivers)
         tracing.event("answer_check", attempt=attempt + 1, problems=problems,
                       rejected_text=text[:800] if problems else None)
         if not problems:
