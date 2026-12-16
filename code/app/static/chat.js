@@ -201,9 +201,10 @@ function toolHeadline(tool, d) {
 
 // ------------------------------------------------------------------ one question and its answer card
 class Turn {
-  constructor(question, {replay = false, note = ""} = {}) {
+  constructor(question, {replay = false, playback = false, note = ""} = {}) {
     this.question = question;
     this.replay = replay;
+    this.playback = playback;
     this.events = [];
     this.stages = [];
     this.stage = null;
@@ -226,7 +227,7 @@ class Turn {
     this.approval = el("div", {class: "approval", hidden: true});
     this.extras = el("div", {class: "extras"});
     this.count = el("span", {class: "log-count", text: "waiting for the first step"});
-    this.live = el("span", {class: "live", text: "LIVE", hidden: this.replay});
+    this.live = el("span", {class: "live", text: this.playback ? "PLAYBACK" : "LIVE", hidden: this.replay});
     this.pipeline = el("div", {class: "pipeline"});
     this.logList = el("div", {class: "log-list"});
     const tools = el("div", {class: "log-tools"},
@@ -243,7 +244,7 @@ class Turn {
       this.pipes[key] = el("span", {class: "pipe", text: PIPE_LABEL[key]});
       this.pipeline.append(this.pipes[key]);
     });
-    const card = el("div", {class: "card"}, note ? el("div", {class: "replay-note", text: note}) : null,
+    const card = el("div", {class: "card"}, note ? el("div", {class: "replay-note"}, note) : null,
       this.status, this.answer, this.meta, this.cites, this.approval, this.extras, this.log);
     this.card = el("div", {class: "msg bot"}, card);
     thread.append(el("div", {class: "msg user"}, el("div", {class: "bubble", text: this.question})), this.card);
@@ -820,20 +821,46 @@ async function openRuns() {
   }
 }
 
-async function replay(runId) {
+async function replay(runId, play = false) {
   closeRuns();
   try {
     const {steps} = await getJSON(`/api/runs/${encodeURIComponent(runId)}`);
     const first = steps.find(s => s.kind === "run_started") || {};
     welcome.hidden = true;
+    if (play) {
+      const turn = new Turn(first.question || runId, {playback: true,
+        note: `Playing back logs/ui_runs/${runId}.jsonl step by step at the original pace (waits over 1.5 s are shortened). No model is called.`});
+      scrollToBottom();
+      await playBack(steps, turn);
+      return;
+    }
+    const playButton = el("button", {type: "button", class: "linkish", text: "▶ Play it step by step",
+      title: "Show the steps one by one at the original pace, as if live (no model is called)", onclick: () => replay(runId, true)});
     const turn = new Turn(first.question || runId, {replay: true,
-      note: `Shown again from logs/ui_runs/${runId}.jsonl: no model is called. The times are those of the original run.`});
+      note: [`Shown again from logs/ui_runs/${runId}.jsonl: no model is called. The times are those of the original run. `, playButton]});
     for (const step of steps) turn.push(step, {quiet: true});
     if (!turn.finished) turn.fail("This saved run has no final result.");
     turn.card.previousElementSibling.scrollIntoView({block: "start"});
   } catch (err) {
     toast(`Could not show that run: ${err.message}`);
   }
+}
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function playBack(steps, turn) {
+  let last = null;
+  for (const step of steps) {
+    if (typeof step.t === "number") {
+      if (last !== null) {
+        const wait = Math.min(Math.max(step.t - last, 0), 1.5) * 1000;
+        if (wait >= 20) await pause(wait);
+      }
+      last = step.t;
+    }
+    turn.push(step);
+  }
+  if (!turn.finished) turn.fail("This saved run has no final result.");
 }
 
 // ------------------------------------------------------------------ the page
@@ -885,6 +912,7 @@ getJSON("/api/info").then(info => {
 }).catch(() => toast("Could not reach the server: is python -m app ui still running?"));
 textarea.focus();
 
-// A link to one saved run (this page with ?run=<trace_id>) shows it again on load
-const linked = new URLSearchParams(window.location.search).get("run");
-if (linked) replay(linked);
+// A link to one saved run shows it again on load: this page with ?run=<trace_id>, and &play=1 to
+// play it step by step
+const query = new URLSearchParams(window.location.search);
+if (query.get("run")) replay(query.get("run"), query.get("play") === "1");

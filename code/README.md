@@ -50,7 +50,8 @@ frame code made of it; the plan; every model call of each specialist and every t
 arguments, the data it returned and its SQL; verify; the answer checks; the approval pause and resume;
 the schema check and the filed report. Fallbacks show up too (a model's 429 and the next model taking
 over). Runs asked on the page are kept in `logs/ui_runs/` and can be shown again under **Past runs**
-without calling a model.
+without calling a model, at once or step by step at their original pace; `/?run=<trace_id>` opens one
+directly (add `&play=1` to play it).
 
 It is built on the standard library (`http.server`, no extra package), listens on 127.0.0.1 only,
 refuses requests whose `Host` or `Origin` is another site, and the page loads nothing from the internet

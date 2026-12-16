@@ -114,6 +114,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .replay-note {
   font-size: 12px; color: var(--muted); background: #f2f4f7; border-radius: 8px; padding: 5px 10px; margin-bottom: 10px;
 }
+.linkish {
+  border: 0; background: none; padding: 0; font-size: 12px; font-weight: 600; color: var(--accent); text-decoration: underline;
+}
 
 .status { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; }
 .status[hidden] { display: none; }
