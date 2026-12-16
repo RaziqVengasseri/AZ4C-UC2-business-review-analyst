@@ -885,6 +885,6 @@ getJSON("/api/info").then(info => {
 }).catch(() => toast("Could not reach the server: is python -m app ui still running?"));
 textarea.focus();
 
-// A link to one saved run, e.g. http://127.0.0.1:8765/?run=<trace_id>, shows it again on load
+// A link to one saved run (this page with ?run=<trace_id>) shows it again on load
 const linked = new URLSearchParams(window.location.search).get("run");
 if (linked) replay(linked);
