@@ -45,9 +45,19 @@ def run_case(case: dict, auto_approve: bool) -> dict:
     return run(case, auto_approve)
 
 
-def approve(run_id: str, action: str) -> None:
-    """Resume a paused run with the person's decision."""
-    raise NotImplementedError("Build the approval step here (Parts B and C).")
+def approve(run_id: str, action: str, note: str | None = None) -> None:
+    """Resume a paused run with the person's decision (see app/graph.py: approve)."""
+    from .graph import approve as resume
+
+    result = resume(run_id, action, note)
+    print(f"{result['case_id']} ({run_id}): {action} -> approval {result.get('approval')}")
+    if result.get("approval") == "waiting":
+        print(f"Rewritten answer:\n{result.get('answer')}\n\nApprove it with: "
+              f"python -m app approve {run_id} --action approve|reject|change")
+    elif result.get("approval") == "rejected":
+        print("Rejected: nothing was written to the report store.")
+    else:
+        print(f"Filed: mock_system/report_store/{result['case_id']}.md")
 
 
 def score_case(result: dict, expected: dict) -> float:
@@ -65,6 +75,9 @@ def cmd_run(args) -> None:
     out.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"{result['case_id']}: {result.get('decision', '-')} {result.get('reason_code', '')} "
           f"[{result.get('run_status')}] -> {out}")
+    if result.get("approval") == "waiting":
+        print(f"Waiting for the finance controller's approval. Answer:\n{result.get('answer')}\n\n"
+              f"python -m app approve {result['trace_id']} --action approve|reject|change [--note \"...\"]")
     if result.get("run_status") == "failed":
         print(f"Run failed: {result.get('error')}", file=sys.stderr)
         sys.exit(1)
@@ -98,7 +111,7 @@ def cmd_eval(args) -> None:
 
 
 def cmd_approve(args) -> None:
-    approve(args.run_id, args.action)
+    approve(args.run_id, args.action, args.note)
 
 
 def cmd_check_models(args) -> None:
@@ -125,6 +138,7 @@ def main() -> None:
     p = sub.add_parser("approve", help="resume a paused run")
     p.add_argument("run_id")
     p.add_argument("--action", required=True, choices=["approve", "reject", "change"])
+    p.add_argument("--note", help="with --action change: what to change in the answer")
     p.set_defaults(func=cmd_approve)
 
     p = sub.add_parser("check-models", help="send one short prompt to each role's model")

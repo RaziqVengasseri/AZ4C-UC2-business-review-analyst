@@ -21,6 +21,14 @@ def start(case_id: str) -> str:
     return trace_id
 
 
+def resume(trace_id: str, case_id: str) -> None:
+    """Carry on the trace of a paused run (python -m app approve): its events so far come back."""
+    path = config.LOG_DIR / "traces" / f"{trace_id}.json"
+    old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    current.update(trace_id=trace_id, case_id=case_id, started=time.time() - old.get("seconds", 0),
+                   events=old.get("events", []), queries=[])
+
+
 def queries() -> list[str]:
     """Every query this run made, in order, without repeats (the result's `queries`, RS3)."""
     return list(dict.fromkeys(current["queries"]))

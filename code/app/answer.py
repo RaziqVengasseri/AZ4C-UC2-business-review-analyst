@@ -183,6 +183,8 @@ def write(state: dict) -> tuple[str, str]:
     summaries = "\n".join(f"{name}: {f.get('summary', '')}" for name, f in findings.items())
     ask = (f"Question: {state['question']}\n\nSPECIALIST FINDINGS:\n{summaries}\n\nFIGURES (copy them exactly):\n"
            + "\n".join(f"- {name}: {display(name, value)}" for name, value in figures.items()))
+    if state.get("approval") == "change":  # sent back by the finance controller (python -m app approve)
+        ask += f"\n\nThe finance controller asked for a change: {state.get('approval_note') or 'rewrite it'}"
     feedback = ""
     for attempt in range(2):
         try:

@@ -142,14 +142,21 @@
 
   <!-- write answer -->
   <path d="M635 924 L 635 952" class="flow"/>
-  <path d="M1325 928 L 1325 980 L 934 980" class="flow"/>
+  <path d="M1325 928 L 1325 940 L 900 940 L 900 952" class="flow"/>
   <rect x="340" y="956" width="590" height="72" rx="12" fill="#1b2a4a"/>
   <text x="362" y="986" class="hw">write answer</text>
   <text x="510" y="986" class="tw">the specialist model writes the text only</text>
   <text x="362" y="1012" class="tw">Code fills figures, amount, citations, queries; checks the text's numbers.</text>
 
+  <!-- approval -->
+  <path d="M930 992 L 966 992" class="flow"/>
+  <rect x="970" y="956" width="590" height="72" rx="12" fill="#fefce8" stroke="#ca8a04" stroke-width="2"/>
+  <text x="990" y="984" class="h">approval</text>
+  <text x="1092" y="984" class="small">LangGraph interrupt(), state kept in logs/checkpoints.sqlite</text>
+  <text x="990" y="1010" class="t">approve → save · reject → nothing written · change → rewrite, ask again</text>
+
   <!-- save -->
-  <path d="M635 1028 L 635 1052" class="flow"/>
+  <path d="M1265 1028 L 1265 1052" class="flow"/>
   <rect x="40" y="1056" width="1520" height="64" rx="12" fill="#f8fafc" stroke="#1b2a4a" stroke-width="2"/>
   <text x="60" y="1083" class="t"><tspan font-weight="700">save</tspan>: result checked against schema/result.schema.json → result JSON (run_status ok, degraded or failed)</text>
   <text x="60" y="1106" class="t">→ mock_system/report_store/&lt;case_id&gt;.md · logs/traces/&lt;trace_id&gt;.json (every node, model call, tool call and check)</text>

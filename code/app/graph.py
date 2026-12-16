@@ -5,16 +5,28 @@
     verify -> write_answer                when every check passes
     verify -> the failing specialist      again, with the problems as feedback (at most MAX_RETRIES times)
     verify -> fallback                    after that: the plan's calls run without a model (degraded)
-    fallback -> write_answer -> save -> END
+    fallback -> write_answer -> approval
+    approval -> save -> END               approved (or --auto-approve, or no answer to approve)
+    approval -> END                       rejected: nothing is written
+    approval -> write_answer              "change": rewritten with the controller's note, then asked again
 
-The routing functions (after_gate, next_specialist, after_verify) are plain code: the
-orchestrator decides what runs next from the state, never by asking a model.
+The routing functions (after_gate, next_specialist, after_verify, after_approval) are plain code:
+the orchestrator decides what runs next from the state, never by asking a model.
+
+Approval (Part B): the finance controller approves every answer before it goes into the leadership
+report. Without --auto-approve the run pauses in the approval node (LangGraph interrupt). Its state
+is kept in logs/checkpoints.sqlite, so `python -m app approve <run_id>` can resume it from another
+process. Evals and --auto-approve use a graph without a checkpointer and never pause.
 """
+from contextlib import contextmanager
 from typing import TypedDict
 
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
-from . import answer, catalog, gate, planner, report, specialists, tracing, verify
+from . import answer, catalog, config, gate, planner, report, specialists, tracing, verify
 from .schemas import Plan, QuestionFrame
 
 MAX_RETRIES = 2
@@ -39,6 +51,8 @@ class State(TypedDict, total=False):
     problems: dict  # specialist -> problems found by the last verify
     degraded: bool
     result: dict
+    approval: str | None  # approve, reject, change, or how it was approved without asking
+    approval_note: str | None  # the controller's note with "change"
 
 
 # ---------------------------------------------------------------- nodes
@@ -101,7 +115,25 @@ def fallback_node(state: State) -> dict:
 
 
 def write_node(state: State) -> dict:
-    return {"result": build_result(state)}
+    return {"result": build_result(state), "approval": None}
+
+
+def approval_node(state: State) -> dict:
+    """The finance controller approves every answer before it is filed (Part B).
+
+    interrupt() pauses the run here; `python -m app approve <run_id> --action ...` resumes it with
+    the controller's decision. (On resume LangGraph runs this node again from the top, and
+    interrupt() then returns the decision instead of pausing.)"""
+    result = state["result"]
+    if not result["needs_human"]:
+        return {"approval": "not needed"}
+    if state.get("auto_approve"):
+        return {"approval": "approved automatically (--auto-approve)"}
+    decision = interrupt({"run_id": state["trace_id"], "case_id": state["case_id"], "question": state["question"],
+                          "answer": result["answer"], "amount": result["amount"],
+                          "actions": ["approve", "reject", "change"]})
+    tracing.event("approval", action=decision.get("action"), note=decision.get("note"))
+    return {"approval": decision.get("action"), "approval_note": decision.get("note")}
 
 
 def save_node(state: State) -> dict:
@@ -110,11 +142,9 @@ def save_node(state: State) -> dict:
     tracing.event("schema_check", problems=problems)
     if problems:
         raise ValueError(f"result fails the schema: {problems}")
-    if result["needs_human"]:
-        approval = "approved automatically (--auto-approve)" if state.get("auto_approve") else \
-            "waiting for the finance controller's approval"
-    else:
-        approval = "not needed (no answer for the leadership report)"
+    approval = {"approve": "approved by the finance controller",
+                "not needed": "not needed (no answer for the leadership report)"}.get(state.get("approval"),
+                                                                                     state.get("approval"))
     path = report.file_report(result, state["question"], approval)
     tracing.event("saved", report=str(path))
     return {}
@@ -164,7 +194,8 @@ def build_result(state: State) -> dict:
         "trace_id": state["trace_id"],
         "answer": text,
         "figures": figures,
-        "queries": tracing.queries(),
+        # a rewrite after "change" runs in the approve process: keep the queries of the original run
+        "queries": list(dict.fromkeys((state.get("result") or {}).get("queries", []) + tracing.queries())),
         "run_status": run_status,
     }
 
@@ -185,7 +216,15 @@ def after_verify(state: State) -> str:
     return state["pending"][0] if state["pending"] else "fallback"
 
 
-def build_graph():
+def after_approval(state: State) -> str:
+    if state.get("approval") == "reject":
+        return END  # a rejected answer writes nothing
+    if state.get("approval") == "change":
+        return "write_answer"
+    return "save"
+
+
+def build_graph() -> StateGraph:
     g = StateGraph(State)
     g.add_node("gate", gate_node)
     g.add_node("plan", plan_node)
@@ -194,6 +233,7 @@ def build_graph():
     g.add_node("verify", verify_node)
     g.add_node("fallback", fallback_node)
     g.add_node("write_answer", write_node)
+    g.add_node("approval", approval_node)
     g.add_node("save", save_node)
 
     g.add_edge(START, "gate")
@@ -202,12 +242,27 @@ def build_graph():
         g.add_conditional_edges(node, next_specialist, [s for s in SPECIALISTS if s != node] + ["verify"])
     g.add_conditional_edges("verify", after_verify, list(SPECIALISTS) + ["fallback", "write_answer"])
     g.add_edge("fallback", "write_answer")
-    g.add_edge("write_answer", "save")
+    g.add_edge("write_answer", "approval")
+    g.add_conditional_edges("approval", after_approval, ["save", "write_answer", END])
     g.add_edge("save", END)
-    return g.compile()
+    return g
 
 
-GRAPH = build_graph()
+GRAPH = build_graph().compile()  # no checkpointer: --auto-approve and eval never pause
+
+
+@contextmanager
+def paused_runs():
+    """The graph with a checkpointer that keeps paused runs in logs/checkpoints.sqlite.
+    Only our own state types may be restored from the file (an allowlist, not "anything goes")."""
+    path = config.LOG_DIR / "checkpoints.sqlite"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    serde = JsonPlusSerializer(allowed_msgpack_modules=[
+        ("app.periods", "Period"), ("app.schemas", "QuestionFrame"), ("app.schemas", "Plan"),
+        ("app.schemas", "Step"), ("app.schemas", "ToolCall")])
+    with SqliteSaver.from_conn_string(str(path)) as saver:
+        saver.serde = serde
+        yield build_graph().compile(checkpointer=saver)
 
 
 def run(case: dict, auto_approve: bool = False) -> dict:
@@ -217,13 +272,43 @@ def run(case: dict, auto_approve: bool = False) -> dict:
     question = (case.get("input") or {}).get("question", "")
     trace_id = tracing.start(case_id)
     catalog.reset()  # reload the lists, so this run's queries include them
+    inputs = {"case_id": case_id, "question": question, "trace_id": trace_id, "auto_approve": auto_approve}
     try:
-        state = GRAPH.invoke({"case_id": case_id, "question": question, "trace_id": trace_id,
-                              "auto_approve": auto_approve}, config={"recursion_limit": 50})
-        result = state["result"]
+        if auto_approve:
+            result = dict(GRAPH.invoke(inputs, config={"recursion_limit": 50})["result"])
+        else:
+            with paused_runs() as graph:
+                result = _invoke(graph, inputs, trace_id)
     except Exception as e:
         tracing.event("failed", error=f"{type(e).__name__}: {e}")
         result = {"case_id": case_id, "run_status": "failed", "error": f"{type(e).__name__}: {e}",
                   "trace_id": trace_id}
     tracing.save(result, {"question": question})
+    return result
+
+
+def approve(run_id: str, action: str, note: str | None = None) -> dict:
+    """Resume a run paused for approval: approve (file it), reject (write nothing) or change
+    (rewrite the answer with the note, then wait for approval again)."""
+    with paused_runs() as graph:
+        cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": 50}
+        snapshot = graph.get_state(cfg)
+        if "approval" not in snapshot.next:
+            raise ValueError(f"run {run_id} is not waiting for approval")
+        tracing.resume(run_id, snapshot.values["case_id"])
+        result = _invoke(graph, Command(resume={"action": action, "note": note}), run_id)
+    tracing.save(result, {"question": snapshot.values["question"]})
+    return result
+
+
+def _invoke(graph, inputs, run_id: str) -> dict:
+    """Run (or resume) the checkpointed graph; mark the result with where approval stands."""
+    cfg = {"configurable": {"thread_id": run_id}, "recursion_limit": 50}
+    state = graph.invoke(inputs, cfg)
+    result = dict(state["result"])
+    if graph.get_state(cfg).next:  # stopped at interrupt(): waiting for the controller
+        result["approval"] = "waiting"
+    else:
+        result["approval"] = {"approve": "approved", "reject": "rejected"}.get(state.get("approval"),
+                                                                              state.get("approval"))
     return result

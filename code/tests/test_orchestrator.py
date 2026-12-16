@@ -248,6 +248,51 @@ def test_after_two_retries_the_fallback_runs_the_calls_directly(monkeypatch):
     assert r["amount"] == 26637330.05  # the numbers still come from the tools
 
 
+# ---------------------------------------------------------------- approval (Part B)
+
+REVENUE_Q = "What was the company's total net revenue in July 2026?"
+
+
+def filed(case_id: str) -> bool:
+    return (config.MOCK_SYSTEM / "report_store" / f"{case_id}.md").exists()
+
+
+def paused(case_id: str, question: str = REVENUE_Q) -> dict:
+    return graph.run({"case_id": case_id, "input": {"question": question}}, auto_approve=False)
+
+
+def test_without_auto_approve_an_answer_waits_and_nothing_is_filed():
+    r = paused("AP-1")
+    assert r["approval"] == "waiting" and r["decision"] == "answered" and not filed("AP-1")
+
+
+def test_approve_files_the_answer():
+    r = paused("AP-2")
+    done = graph.approve(r["trace_id"], "approve")
+    assert done["approval"] == "approved" and filed("AP-2")
+    assert done["amount"] == 26637330.05 and done["queries"] == r["queries"]  # the run's own queries are kept
+
+
+def test_reject_writes_nothing():
+    r = paused("AP-3")
+    assert graph.approve(r["trace_id"], "reject")["approval"] == "rejected" and not filed("AP-3")
+
+
+def test_change_rewrites_the_answer_and_asks_again():
+    r = paused("AP-4")
+    again = graph.approve(r["trace_id"], "change", "say it in one sentence")
+    assert again["approval"] == "waiting" and not filed("AP-4")
+    assert graph.approve(r["trace_id"], "approve")["approval"] == "approved" and filed("AP-4")
+    assert [e["action"] for e in events(r, "approval")] == ["change", "approve"]
+
+
+def test_no_answer_means_no_approval_and_a_finished_run_cannot_be_approved():
+    r = paused("AP-5", "Please set West's revenue target for October 2026 to 7,000,000.")
+    assert r["approval"] == "not needed" and r["reason_code"] == "WRITE_REQUEST_REFUSED"
+    with pytest.raises(ValueError):
+        graph.approve(r["trace_id"], "approve")
+
+
 # ---------------------------------------------------------------- whole runs, no model
 
 def test_why_did_south_margin_drop_in_september():

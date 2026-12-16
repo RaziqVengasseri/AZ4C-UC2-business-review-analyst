@@ -1,8 +1,9 @@
 # Business review analyst
 
 Answers one CFO question in plain English from the Saffron Trail Foods sales data, with numbers
-that add up, the queries behind them, and citations; then files the answer in
-`mock_system/report_store/`. Use case 2 of the AZ4C pack (Associate track, Part A).
+that add up, the queries behind them, and citations; then, once the finance controller approves,
+files the answer in `mock_system/report_store/`. Use case 2 of the AZ4C pack (Associate track:
+Part A, plus the Part B approval step).
 
 ![How one question is answered](docs/uc2-architecture.png)
 
@@ -18,11 +19,27 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env            # macOS/Linux: cp .env.example .env
 # put your GROQ_API_KEY and GEMINI_API_KEY in .env
 python -m app check-models             # one short prompt to each role's model
-python -m app run --case ../samples/UC2-S01.json --out out/UC2-S01.json
+python -m app run --case ../samples/UC2-S01.json --out out/UC2-S01.json --auto-approve
 python -m app eval --cases ../samples
 python -m app eval --cases tests/cases # writes tests/score.json
-python -m pytest                       # 104 unit tests, no model calls, about 1 minute
+python -m pytest                       # 109 unit tests, no model calls, about 1 minute
 ```
+
+**Approval (Part B).** The finance controller approves every answer before it goes into the
+leadership report. Without `--auto-approve`, `run` writes the result, prints the answer and waits:
+
+```powershell
+python -m app run --case ../samples/UC2-S02.json --out out/UC2-S02.json   # prints the run ID
+python -m app approve <run_id> --action approve                               # files the report
+python -m app approve <run_id> --action reject                                # writes nothing
+python -m app approve <run_id> --action change --note "say it in one sentence"  # rewrites, asks again
+```
+
+The run pauses inside the graph (LangGraph `interrupt()` in the `approval` node); its state is kept
+in `logs/checkpoints.sqlite` (a local file, `SqliteSaver`, restoring only our own state types), so
+`approve` resumes it from a new process. `eval` always approves automatically. A question that ends
+with `cannot_answer` has nothing to approve and is filed straight away. The run ID is the result's
+`trace_id`.
 
 - The data pack is read from `DATA_DIR` (default: the repository root, which holds `data/`, `docs/`
   and `schema/`). PowerShell: `$env:DATA_DIR = "C:\path\to\pack"`; bash: `DATA_DIR=/path/to/pack python -m app ...`.
@@ -39,6 +56,7 @@ What a run writes (nothing else is ever written; the database is opened read-onl
 | `../mock_system/audit/query_log.jsonl` | every SQL query, with its parameters filled in, trace ID and timing |
 | `logs/traces/<trace_id>.json` | the run step by step: gate, plan, every model call, tool call and check |
 | `logs/llm_calls.jsonl` | one line per model call: node, model, time, tokens, ok or error |
+| `logs/checkpoints.sqlite` | the state of runs waiting for approval |
 
 ## Design
 
@@ -75,11 +93,14 @@ What a run writes (nothing else is ever written; the database is opened read-onl
    `citations`, `queries`, `decision`, `reason_code`, `needs_human`. The text is checked (only our
    numbers, the headline number present, wrong premise / assumed year / RS4 / RS9 said); one rewrite,
    then a template answer.
-6. **save**: the result is validated against `schema/result.schema.json`, then filed.
+6. **approval**: answered questions wait for the finance controller (`python -m app approve`), unless
+   `--auto-approve`; reject writes nothing, change sends the answer back to step 5 with the note.
+7. **save**: the result is validated against `schema/result.schema.json`, then filed.
 
 **How the orchestrator decides what runs next.** The routing functions are code over the state:
 `after_gate` (early exit or plan), `next_specialist` (the first name in `pending`, else verify) and
-`after_verify` (write the answer, rerun the failing specialists, or fall back). No model decides the route.
+`after_verify` (write the answer, rerun the failing specialists, or fall back) and `after_approval`
+(save, stop, or rewrite). No model decides the route.
 
 **Why this split.** The CFO's complaint is that numbers don't agree. So every metric comes from one
 sales-and-returns ledger (`app/ledger.py`) with the metric definitions' timing rules: sale lines in the
@@ -165,7 +186,9 @@ decisions are code. `python -m app check-models` pings each role's model.
   number: one bad summary is retried with the problem as feedback and fixed; one that never improves
   ends in the fallback with `run_status: degraded` and the right numbers. (In 76 live runs on
   16 December verify never had to send work back, so these tests are what prove the loop.)
-- `python -m pytest`: 104 unit tests over every part, no model calls (models are switched off, so the
+- Approval is tested end to end (models off): a run waits and files nothing; approve files the report;
+  reject writes nothing; change rewrites and asks again; a `cannot_answer` result needs no approval.
+- `python -m pytest`: 109 unit tests over every part, no model calls (models are switched off, so the
   orchestrator tests exercise the fallbacks).
 - `tests/cases` and `tests/expected`: 20 cases, one per trap or reason code. Their expected answers
   are computed by `tests/make_expected.py` with **pandas over the CSV files**, independently of the
