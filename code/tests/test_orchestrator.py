@@ -190,6 +190,22 @@ def test_answer_check_rejects_a_metric_id_the_answer_does_not_rest_on():
     assert answer.check_answer(text.replace("M1", "M3"), {6015889.56}, [6015889.56], {}, cited={"M3"}) == []
 
 
+def test_answer_check_rejects_a_metric_id_on_the_wrong_measure():
+    """Found live: "Returns (M2) contributed a further 1.90 pp decline". M2 is discounts; refunds are in M3."""
+    cited = {"M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"}
+    text = "South gross margin (M5) fell by 14.42 pp. Returns (M2) took 1.90 pp and product cost (M4) 0.42 pp."
+    problems = answer.check_answer(text, {14.42, 1.90, 0.42}, [], {}, cited=cited)
+    assert len(problems) == 1 and problems[0].startswith('"returns (M2)": M2 is discounts') and "write M3" in problems[0]
+    assert answer.check_answer(text.replace("(M2)", "(M3)"), {14.42, 1.90, 0.42}, [], {}, cited=cited) == []
+    for right in ("promotional discounts (M8)", "promotion cost (M8)", "the Festive Saver promotion (M2)",
+                  "contribution margin (M6)", "gross sales (M1)", "trade discounts (M2)", "net COGS (M4)",
+                  "net revenue against target (M7)", "gross margin and net revenue (M3)", "gross profit (M5)",
+                  "price and mix (M3)", "refunds (M3)"):
+        assert answer.check_answer(f"In short, {right} moved.", set(), [], {}, cited=cited) == [], right
+    only_m5 = answer.check_answer("Net revenue (M5) moved.", set(), [], {}, cited={"M5"})
+    assert only_m5 == ['"net revenue (M5)": M5 is gross margin, not net revenue (refunds are part of it); leave the ID out']
+
+
 def test_tidy_spaces():
     assert answer.tidy("34.67 % and ₹ 1,000.00") == "34.67% and ₹ 1,000.00"
 

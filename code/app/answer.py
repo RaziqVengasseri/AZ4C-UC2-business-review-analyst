@@ -21,6 +21,22 @@ WRITE_ATTEMPTS = 3  # the first answer and up to two rewrites; then the template
 DIRECTION_WORDS = {"up": r"\b(rose|risen|increased?|grew|grown|went up|higher|improved|up)\b",
                    "down": r"\b(fell|fallen|dropped|declined|decreased|went down|lower|down)\b",
                    "flat": r"\b(unchanged|flat|no change|did not change)\b"}
+DEFINED = {"M1": "gross sales", "M2": "discounts", "M3": "net revenue", "M4": "net COGS", "M5": "gross margin",
+           "M6": "contribution margin", "M7": "revenue against target", "M8": "promotion cost"}
+# The IDs that may follow the words in front of them: "returns (M2)" is wrong (M2 is discounts; refunds are
+# part of net revenue, M3). The last three words before the ID are checked, the most specific words first.
+ID_FOR_WORDS = [
+    (r"contribution", {"M6"}, "contribution margin"),
+    (r"target", {"M7"}, "revenue against target"),
+    (r"promotion", {"M8", "M2"}, "a promotion or its discounts"),
+    (r"gross sales", {"M1"}, "gross sales"),
+    (r"discount", {"M2"}, "discounts"),
+    (r"cogs|cost of goods|\bcosts?\b", {"M4"}, "net COGS"),
+    (r"margin|gross profit", {"M5"}, "gross margin"),
+    (r"revenue|sales|turnover|refund|return", {"M3"}, "net revenue (refunds are part of it)"),
+    (r"freight", {"M6"}, "freight (in contribution margin)"),
+]
+LABELLED = re.compile(r"([A-Za-z][A-Za-z%'&\- ]*?)\s*\((M[1-8])\)")
 
 
 def tidy(text: str) -> str:
@@ -169,6 +185,15 @@ def check_answer(text: str, allowed: set[float], required: list[float], must: di
     problems = verify.check_text(text, allowed)
     for metric_id in sorted(set(re.findall(r"\bM[1-8]\b", text)) - (cited or set())):
         problems.append(f"{metric_id} is not a definition this answer rests on (cite only {sorted(cited or [])})")
+    for label, metric_id in LABELLED.findall(text):
+        words = " ".join(label.split()[-3:]).lower()
+        for pattern, ids, name in ID_FOR_WORDS:
+            if re.search(pattern, words):
+                if metric_id not in ids:
+                    usable = sorted(ids & (cited or set()))
+                    problems.append(f'"{words} ({metric_id})": {metric_id} is {DEFINED[metric_id]}, not {name}; '
+                                    + (f"write {' or '.join(usable)} or no ID" if usable else "leave the ID out"))
+                break
     stated = verify.numbers_in(text)
     for n in required:
         if not any(abs(abs(s) - abs(n)) <= 0.006 for s in stated):

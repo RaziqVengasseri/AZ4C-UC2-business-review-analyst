@@ -308,7 +308,9 @@ def _check_note(a: NoteArgs):
     if p.kind != "month":
         raise BadRequest("notes are monthly: give one month, e.g. September 2026")
     data = evidence.check_note(region, p.start)
-    cites = [data["doc_id"], data["path"], "order_lines", "orders", "returns", "regions", "targets", "RS4"]
+    # the facts a note is checked against: net revenue (M3), gross margin (M4, M5) and the target (M7)
+    cites = [data["doc_id"], data["path"], "order_lines", "orders", "returns", "regions", "targets", "RS4",
+             "M3", "M4", "M5", "M7"]
     if data["ignored_instructions"]:
         cites.append("RS9")
     return data, cites
