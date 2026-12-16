@@ -275,7 +275,7 @@ def _promotion_cost(a: PromotionArgs):
     if p:
         data.update(_period_info(p))
     ids = [row["promo_id"] for row in data["promotions"]]
-    return data, ["promotions", "orders", "order_lines", "regions", "M8"] + ids + (_calendar(p) if p else [])
+    return data, ["promotions", "orders", "order_lines", "regions", "M1", "M8"] + ids + (_calendar(p) if p else [])
 
 
 def _bridge(a: BridgeArgs):
@@ -316,7 +316,7 @@ def _check_note(a: NoteArgs):
 
 def _promotion_brief(a: PromoIdArgs):
     data = evidence.promotion_evidence(a.promo_id.upper())
-    return data, [data["brief"]["doc_id"], data["path"], "promotions", "orders", "order_lines", "M8"]
+    return data, [data["brief"]["doc_id"], data["path"], "promotions", "orders", "order_lines", "M1", "M8"]
 
 
 def _find_promotions(a: FindPromotionsArgs):

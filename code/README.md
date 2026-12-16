@@ -46,6 +46,10 @@ with `cannot_answer` has nothing to approve and is filed straight away. The run 
 - Keys and provider addresses are read only from `GROQ_API_KEY`, `GROQ_BASE_URL`, `GEMINI_API_KEY`
   and `GEMINI_BASE_URL`. `ORCHESTRATOR_MODEL`, `SPECIALIST_MODEL` and `FALLBACK_MODEL` are optional.
 - `run` prints the decision and exits with code 1 only if the run failed for a technical reason.
+- The repository holds the pack exactly as downloaded (all 130 files match `pack.json`). On Windows
+  with `core.autocrlf=true`, a clone turns the pack's text files into CRLF in the working copy, so
+  their checksums differ there; `git -c core.autocrlf=false clone <url>` gives identical files. The
+  app works either way.
 
 What a run writes (nothing else is ever written; the database is opened read-only):
 
@@ -164,13 +168,14 @@ decisions are code. `python -m app check-models` pings each role's model.
 - **Rate limits (429) and server errors**: the provider SDK retries 4 times with exponential backoff
   (and the server's Retry-After). Then `.with_fallbacks()` tries the fallback model, then the other
   role's model (the other provider). Every attempt is in `logs/llm_calls.jsonl`. Daily limits happen
-  too: on our free-tier key gpt-oss-120b stopped after 100 requests, and runs carried on with the gate
-  on Qwen, which is why the gate fills whatever a model leaves out from the question itself.
+  too: on our free-tier key both Groq models (gpt-oss-120b and Qwen) stop after 100 requests a day.
+  During testing the gate carried on with Qwen, then with Gemini, which is why the gate fills whatever
+  a model leaves out from the question itself.
 - **Bad model replies**: structured output that doesn't validate fails over to the next model; if every
   model fails, the gate reads the question with rules (`frame_by_rules`). Bad tool arguments come back as
   `bad_request` for the agent to fix. Specialist summaries that fail verify are retried with the
   problems (max 2), then the plan's calls run directly. Answers that fail the text checks are rewritten
-  once, then replaced by a template answer.
+  up to twice, then replaced by a template answer.
 - **Failed tools**: see the envelope's error kinds above. If the headline call fails for a technical
   reason, the run ends with `run_status: "failed"`, the error and exit code 1: never a made-up
   `DATA_NOT_AVAILABLE` or `AMBIGUOUS_QUESTION`.
@@ -188,7 +193,7 @@ decisions are code. `python -m app check-models` pings each role's model.
   16 December verify never had to send work back, so these tests are what prove the loop.)
 - Approval is tested end to end (models off): a run waits and files nothing; approve files the report;
   reject writes nothing; change rewrites and asks again; a `cannot_answer` result needs no approval.
-- `python -m pytest`: 109 unit tests over every part, no model calls (models are switched off, so the
+- `python -m pytest`: 110 unit tests over every part, no model calls (models are switched off, so the
   orchestrator tests exercise the fallbacks).
 - `tests/cases` and `tests/expected`: 20 cases, one per trap or reason code. Their expected answers
   are computed by `tests/make_expected.py` with **pandas over the CSV files**, independently of the
@@ -221,4 +226,15 @@ share, which is now handled (`share_of_total`) and tested.
 
 `score_case` (`app/scoring.py`) averages the scored fields: decision, reason_code (any accepted),
 amount within tolerance, key_numbers found among the figures and amount, must_cite found in
-citations, needs_human. Scores: see `tests/score.json` (our cases) and the samples' eval output.
+citations, needs_human.
+
+**Scores** (live models, 16 December 2026, the code in this repository):
+
+| Set | Score | Notes |
+| --- | --- | --- |
+| `../samples` (5) | **100%** | all `run_status: ok` |
+| `tests/cases` (20) | **100%** (`tests/score.json`) | 19 `ok`, 1 `degraded`: in T07 all three models were rate-limited for the gate, so the rules reader read the question, still correctly |
+| no model at all (fallback path only) | samples 100%, `tests/cases` 100% | what a run gives when every provider is down |
+
+Both Groq models had used their 100 requests for the day during this run, so most gates ran on
+Gemini, the last model in the fallback chain. With fresh limits the gate runs on gpt-oss-120b.
