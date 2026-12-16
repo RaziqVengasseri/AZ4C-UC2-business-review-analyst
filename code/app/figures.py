@@ -12,8 +12,21 @@ LABELS = {
     "gross_margin_pct": "gross margin %", "gross_profit": "gross profit", "contribution_margin": "contribution margin",
     "freight_cost": "freight cost", "refunds": "refunds", "units_sold": "units sold", "units_returned": "units returned",
     "line_net_revenue": "order-line net revenue", "line_cogs": "order-line COGS", "cogs_reversed": "COGS reversed",
+    "promotional_discounts": "promotional discounts",
+    # the margin bridge's shares of gross sales
+    "promotional_rate_pct": "promotional discounts % of gross sales",
+    "trade_rate_pct": "trade discounts % of gross sales",
+    "refund_rate_pct": "refunds % of gross sales",
+    "cost_rate_pct": "product cost % of gross sales",
 }
 MAX_ROWS = 10  # long rankings: the first ten rows become figures
+
+
+def label_of(key: str) -> str:
+    """A field's name in words. A percentage's name always has a %, so the writer is shown 62.63%, not ₹62.63."""
+    if key in LABELS:
+        return LABELS[key]
+    return key.removesuffix("_pct").replace("_", " ") + (" %" if key.endswith("_pct") else "")
 
 
 def who(filters: dict) -> str:
@@ -40,7 +53,7 @@ def figures_from(tool: str, envelope: dict) -> dict[str, float]:
         w, p, label = who(d["filters"]), _short(d["period"]), LABELS[d["measure"]]
         add(f"{w} {label}, {p}", d["value"])
         for k, v in d["breakdown"].items():
-            add(f"{w} {LABELS.get(k, k)}, {p}", v)
+            add(f"{w} {label_of(k)}, {p}", v)
         for row in (d.get("rows") or [])[:MAX_ROWS]:
             add(f"{row[d['group_by']]} {label}, {p}", row["value"])
             add(f"{row[d['group_by']]} share of {w} {label} %, {p}", row.get("share_pct"))
@@ -96,7 +109,7 @@ def figures_from(tool: str, envelope: dict) -> dict[str, float]:
         for side, p in ((b, bp), (c, cp)):
             for k, v in side.items():
                 if k not in ("period", "start_month", "end_month"):
-                    add(f"{w} {LABELS.get(k, k.replace('_', ' '))}, {p}", v)
+                    add(f"{w} {label_of(k)}, {p}", v)
         if tool == "margin_bridge":
             add(f"{w} gross margin change, {bp} to {cp} (pp)", d["change_pp"])
             add(f"{w} gross margin {'rise' if d['change_pp'] > 0 else 'fall'}, {bp} to {cp} (pp)", abs(d["change_pp"]))

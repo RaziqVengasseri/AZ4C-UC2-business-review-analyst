@@ -19,6 +19,20 @@ def test_south_september_2026_bridge_matches_the_known_story():
     assert b["current"]["promotional_discounts"] == 1214436.82  # PR-11, the same as M8
 
 
+def test_the_bridges_shares_reach_the_writer_as_percentages():
+    """Found live: the writer was shown "South cost rate pct, September 2026: ₹62.97", a share written as rupees."""
+    from app import answer, figures
+    b = bridge.margin_bridge(month("2026-08"), month("2026-09"), {"region": "South"})
+    figs = figures.figures_from("margin_bridge", {"ok": True, "data": b})
+    shares = [k for k in b["current"] if k.endswith("_pct")]
+    assert len(shares) == 6  # gross margin, discount rate and the four shares the bridge works with
+    for key in shares:
+        name, v = f"South {figures.label_of(key)}, September 2026", b["current"][key]
+        assert figs[name] == v and answer.display(name, v) == f"{v:.2f}%", key
+    assert answer.display("South product cost % of gross sales, September 2026", 62.97) == "62.97%"
+    assert figures.label_of("a_new_share_pct") == "a new share %"
+
+
 def test_south_september_2025_margin_rose():
     b = bridge.margin_bridge(month("2025-08"), month("2025-09"), {"region": "South"})
     assert b["change_pp"] == 1.4 and b["reconciles"]
