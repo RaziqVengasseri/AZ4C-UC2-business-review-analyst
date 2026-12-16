@@ -260,3 +260,8 @@ citations, needs_human.
 
 Both Groq models had used their 100 requests for the day during this run, so most gates ran on
 Gemini, the last model in the fallback chain. With fresh limits the gate runs on gpt-oss-120b.
+
+The live scores were measured at commit `eb4447d`. The later commits (the chat page, and the check
+that each metric ID follows its own measure) change no decision, amount or route; note checks now
+also cite M3, M4, M5 and M7. After them the no-model path still scores 100% on both sets, and all
+132 unit tests pass.
