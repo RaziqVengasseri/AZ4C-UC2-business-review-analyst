@@ -308,7 +308,7 @@ def serve(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
     except OSError as e:
         sys.exit(f"Can't use port {port} ({e.strerror or e}). Try: python -m app ui --port {port + 1}")
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Chat page: {url}\nIt runs on this computer only. Press Ctrl+C to stop it.")
+    print(f"Chat page: {url}\nIt runs on this computer only. Press Ctrl+C to stop it.", flush=True)
     if open_browser:
         threading.Timer(0.6, webbrowser.open, args=(url,)).start()
     try:

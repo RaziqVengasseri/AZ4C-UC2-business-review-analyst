@@ -19,16 +19,17 @@
   </div>
   <div class="controls">
     <label class="toggle" title="Open each answer's backend log as soon as the run starts">
-      <input type="checkbox" id="opt-open-logs"><span>Open logs</span>
+      <input type="checkbox" id="opt-open-logs"><span class="long">Open logs</span><span class="short">Logs</span>
     </label>
     <label class="toggle" title="Skip the finance controller's approval step (like --auto-approve)">
-      <input type="checkbox" id="opt-auto-approve"><span>Auto-approve</span>
+      <input type="checkbox" id="opt-auto-approve"><span class="long">Auto-approve</span><span class="short">Auto</span>
     </label>
     <div class="menu">
-      <button type="button" id="btn-runs" class="ghost" aria-haspopup="true" aria-expanded="false">Past runs ▾</button>
+      <button type="button" id="btn-runs" class="ghost" aria-haspopup="true" aria-expanded="false"
+        title="Runs asked on this page, shown again without calling a model"><span class="long">Past runs</span><span class="short">Runs</span> ▾</button>
       <div id="runs-menu" class="menu-panel" hidden></div>
     </div>
-    <button type="button" id="btn-clear" class="ghost" title="Clear this page (runs stay under Past runs)">New chat</button>
+    <button type="button" id="btn-clear" class="ghost" title="Clear this page (runs stay under Past runs)"><span class="long">New chat</span><span class="short">New</span></button>
   </div>
 </header>
 

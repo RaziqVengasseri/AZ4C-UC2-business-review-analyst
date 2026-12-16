@@ -810,7 +810,8 @@ async function openRuns() {
       runsMenu.replaceChildren(el("div", {class: "empty", text: "No runs yet: ask a question first."}));
       return;
     }
-    runsMenu.replaceChildren(...runs.map(r => el("button", {type: "button", class: "run-row", onclick: () => replay(r.run_id)},
+    runsMenu.replaceChildren(...runs.map(r => el("button", {type: "button", class: "run-row", title: `?run=${r.run_id}`,
+      onclick: () => replay(r.run_id)},
       el("span", {class: "q", text: r.question || r.run_id}),
       el("span", {class: "m", text: [new Date(r.when).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}),
         r.decision || r.run_status, r.reason_code, r.approval ? `approval ${r.approval}` : ""].filter(Boolean).join(" · ")}))));
@@ -851,6 +852,7 @@ optAuto.addEventListener("change", () => { options.autoApprove = optAuto.checked
 function autoGrow() {
   textarea.style.height = "auto";
   textarea.style.height = `${Math.min(textarea.scrollHeight, 160)}px`;
+  textarea.style.overflowY = textarea.scrollHeight > 160 ? "auto" : "hidden";
 }
 textarea.addEventListener("input", autoGrow);
 textarea.addEventListener("keydown", ev => {
@@ -882,3 +884,7 @@ getJSON("/api/info").then(info => {
   if (!info.data_found) toast("The data pack was not found: set DATA_DIR to the pack's folder and restart.");
 }).catch(() => toast("Could not reach the server: is python -m app ui still running?"));
 textarea.focus();
+
+// A link to one saved run, e.g. http://127.0.0.1:8765/?run=<trace_id>, shows it again on load
+const linked = new URLSearchParams(window.location.search).get("run");
+if (linked) replay(linked);
