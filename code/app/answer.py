@@ -6,7 +6,7 @@
 The orchestrator model writes 2 to 6 sentences from the specialists' summaries and the figures.
 Code then checks the text: every number is one of ours, the headline number is in it, and it
 says what it must (a wrong premise, the year it assumed, a note that disagrees (RS4), an
-instruction that was ignored (RS9)). One rewrite is allowed; after that a plain template
+instruction that was ignored (RS9)). Up to two rewrites are allowed, each shown its problems; then a plain template
 answer is used instead and the run is marked degraded.
 """
 import re
@@ -17,6 +17,7 @@ from . import llm, prompts, tracing, verify
 from .figures import LABELS, figures_from, who
 from .schemas import Plan
 
+WRITE_ATTEMPTS = 3  # the first answer and up to two rewrites; then the template answer
 DIRECTION_WORDS = {"up": r"\b(rose|risen|increased?|grew|grown|went up|higher|improved|up)\b",
                    "down": r"\b(fell|fallen|dropped|declined|decreased|went down|lower|down)\b",
                    "flat": r"\b(unchanged|flat|no change|did not change)\b"}
@@ -197,7 +198,7 @@ def write(state: dict) -> tuple[str, str]:
     if state.get("approval") == "change":  # sent back by the finance controller (python -m app approve)
         ask += f"\n\nThe finance controller asked for a change: {state.get('approval_note') or 'rewrite it'}"
     feedback = ""
-    for attempt in range(2):
+    for attempt in range(WRITE_ATTEMPTS):
         try:
             # The specialist model writes the text: Groq's free tier allows gpt-oss-120b only 100 requests
             # a day, so the orchestrator model is kept to one call per question (the gate).
@@ -209,10 +210,12 @@ def write(state: dict) -> tuple[str, str]:
             tracing.event("writer_model_failed", error=f"{type(e).__name__}: {str(e)[:200]}")
             break
         problems = check_answer(text, allowed, required, must, cited)
-        tracing.event("answer_check", attempt=attempt + 1, problems=problems)
+        tracing.event("answer_check", attempt=attempt + 1, problems=problems,
+                      rejected_text=text[:800] if problems else None)
         if not problems:
             return text, "model"
-        feedback = "\n\nYour last answer had problems:\n- " + "\n- ".join(problems) + "\nWrite it again."
+        feedback = (f"\n\nYour last answer was:\n{text}\n\nIt had these problems:\n- " + "\n- ".join(problems)
+                    + "\nWrite it again, keeping every required number.")
     return template(state, head, must), "template"
 
 
@@ -262,8 +265,11 @@ def template(state: dict, head: tuple[str, dict] | None, must: dict) -> str:
     for r in all_results(state["findings"]):
         if r["tool"] in ("margin_bridge", "revenue_bridge") and r["envelope"]["ok"]:
             d = r["envelope"]["data"]
-            unit = " pp" if r["tool"] == "margin_bridge" else ""
-            drivers = ", ".join(f"{x['driver']} {x.get('effect_pp', x.get('effect')):+.2f}{unit}" for x in d["drivers"])
+            if r["tool"] == "margin_bridge":
+                drivers = ", ".join(f"{x['driver']} {x['effect_pp']:+.2f} pp" for x in d["drivers"])
+            else:
+                drivers = ", ".join(f"{x['driver']} {'+' if x['effect'] >= 0 else ''}{money(x['effect'])}"
+                                    for x in d["drivers"])
             parts.append(f"By driver: {drivers}, which add up to the change.")
     for n in notes_checked(state["findings"]):
         for c in n["claims"]:

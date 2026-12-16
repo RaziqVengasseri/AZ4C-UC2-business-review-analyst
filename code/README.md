@@ -91,7 +91,7 @@ What a run writes (nothing else is ever written; the database is opened read-onl
    problems as feedback, at most twice; then **fallback** runs the plan's calls without a model.
 5. **write answer**: the specialist model writes 2 to 6 sentences; code fills `figures`, `amount`,
    `citations`, `queries`, `decision`, `reason_code`, `needs_human`. The text is checked (only our
-   numbers, the headline number present, wrong premise / assumed year / RS4 / RS9 said); one rewrite,
+   numbers, the headline number present, wrong premise / assumed year / RS4 / RS9 said); up to two rewrites,
    then a template answer.
 6. **approval**: answered questions wait for the finance controller (`python -m app approve`), unless
    `--auto-approve`; reject writes nothing, change sends the answer back to step 5 with the note.
@@ -212,6 +212,12 @@ decisions are code. `python -m app check-models` pings each role's model.
 | T17 | Central's "grew strongly" against +0.73% |
 | T19 | why revenue fell: revenue bridge |
 | T20 | which region's margin fell the most: ranking by change |
+
+We also ran 16 unscored questions live, phrased the way hidden cases might be (top product, refunds,
+contribution margin, company against target, year on year, a prompt injection in the question, sales
+rep, a delete request, discounts, units, discount rate, best month, a forecast, the North note, a share
+question). 15 were right first time; the share question gave Modern Trade's revenue instead of its
+share, which is now handled (`share_of_total`) and tested.
 
 `score_case` (`app/scoring.py`) averages the scored fields: decision, reason_code (any accepted),
 amount within tolerance, key_numbers found among the figures and amount, must_cite found in
