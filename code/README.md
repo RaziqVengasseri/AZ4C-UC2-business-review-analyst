@@ -60,6 +60,8 @@ The live detail comes from `tracing.listen()`: each node's start and end (`graph
 query (`db.py`), each model prompt and reply (`llm.py`) and each tool's data (`specialists.py`) go to
 the page as they happen and stay out of the trace files. One run at a time.
 
+![The chat page: a "why" question, its answer and the start of its Backend log](docs/ui-chat.png)
+
 - The data pack is read from `DATA_DIR` (default: the repository root, which holds `data/`, `docs/`
   and `schema/`). PowerShell: `$env:DATA_DIR = "C:\path\to\pack"`; bash: `DATA_DIR=/path/to/pack python -m app ...`.
 - Keys and provider addresses are read only from `GROQ_API_KEY`, `GROQ_BASE_URL`, `GEMINI_API_KEY`

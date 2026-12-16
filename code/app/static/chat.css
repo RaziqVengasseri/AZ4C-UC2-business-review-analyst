@@ -101,7 +101,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .chip-q:hover { border-color: var(--accent); background: var(--accent-soft); }
 .chip-q small { display: block; color: var(--faint); font-size: 11px; }
 
-.msg { display: flex; }
+.msg { display: flex; scroll-margin-top: calc(var(--header-h) + 16px); }  /* scrolled to: not under the header */
 .msg.user { justify-content: flex-end; }
 .msg.user .bubble {
   max-width: 78%; padding: 11px 16px; border-radius: 16px 16px 4px 16px; white-space: pre-wrap;
