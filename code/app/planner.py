@@ -36,7 +36,13 @@ def make_plan(frame: QuestionFrame, found: list[periods.Period]) -> Plan:
     base = texts[1] if comparison == "explicit" else None
     steps: list[Step] = []
 
-    if f.intent == "value":
+    if f.intent == "value" and f.share_of_total and slice_:
+        # "What share of net revenue came from Modern Trade?": the whole, broken down by channel, gives the share
+        dim = next(iter(slice_))
+        rest = {k: v for k, v in slice_.items() if k != dim}
+        steps.append(Step(specialist="metrics", task=f"Find {slice_[dim]}'s share of {m} for {period}.",
+                          tool_calls=[ToolCall(tool="get_metric", measure=m, period=period, group_by=dim, **rest)]))
+    elif f.intent == "value":
         calls = [ToolCall(tool="get_metric", measure=measure, period=text, group_by=f.group_by, **slice_)
                  for text in texts for measure in measures]
         steps.append(Step(specialist="metrics", task=f"Report {', '.join(measures)} for {', '.join(texts)}.",

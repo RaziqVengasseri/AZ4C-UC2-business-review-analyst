@@ -315,6 +315,13 @@ def test_the_north_note_does_not_change_the_number():
     assert r["figures"]["North gross margin %, September 2026"] == 34.55 and "35" not in r["answer"]
 
 
+def test_a_share_question_gives_the_share_not_the_part():
+    r = run("What share of Q1 FY27 net revenue came from Modern Trade?")
+    assert r["amount"] is None  # a share is a percentage
+    assert r["figures"]["Modern Trade share of Company net revenue %, Q1 FY27"] == 54.29
+    assert "54.29%" in r["answer"]
+
+
 def test_a_write_request_is_refused_and_nothing_is_answered():
     r = run("Please update West's revenue target for October 2026 to 7,000,000.")
     assert (r["decision"], r["reason_code"], r["needs_human"]) == ("cannot_answer", "WRITE_REQUEST_REFUSED", False)

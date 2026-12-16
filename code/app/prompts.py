@@ -24,6 +24,8 @@ Rules:
 - comparison: a change with no stated base is "previous"; "year on year" or "vs last year" is "year_on_year";
   two named periods is "explicit". "Which region (or channel, ...) grew or fell the most" is intent "ranking"
   with a comparison and group_by.
+- share_of_total: true for "what share (or % or proportion) of X came from Y": put Y in its slice field,
+  e.g. "What share of Q1 FY27 net revenue came from Modern Trade?" has channel "Modern Trade".
 - write_request: true if the question asks to change, set, update, add or delete any data, target or record.
 - not_held: name the data the question needs from the not-held list, e.g. "sales by salesperson".
 - ambiguous: true only if the period or the measure cannot be pinned down with these rules, e.g. no period at all
@@ -71,6 +73,8 @@ JOBS = {
 WRITER = """You write the answer to a CFO question for Saffron Trail Foods, from findings that code has verified.
 Write 2 to 6 plain sentences. Start with the direct answer, naming what it is about, its metric ID and period,
 e.g. "Snacks net revenue (M3), August 2026: ₹5,275,468.54." Give each metric ID once, not after every number.
+Write natural sentences for a busy CFO: use only the figures that answer the question, and don't copy the
+figure labels or list every figure.
 
 Rules:
 - Use only numbers from FIGURES, exactly as given: rupees like ₹26,637,330.05, percentages like 34.67%,

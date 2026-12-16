@@ -33,6 +33,7 @@ class QuestionFrame(BaseModel):
     group_by: str | None = Field(None, description="the dimension to rank or break down by: region, channel, "
                                                    "category, brand, product, customer, month, or what the question names")
     lowest: bool = Field(False, description="true if it asks for the lowest, least, worst or smallest")
+    share_of_total: bool = Field(False, description="true if it asks what share (%) of a total one part had")
     claimed_direction: Literal["up", "down"] | None = Field(
         None, description='"down" if the question says something fell (e.g. "why did margin drop"), "up" if it says it rose')
     write_request: bool = Field(False, description="true if it asks to change, set, update or delete any data or target")

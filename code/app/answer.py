@@ -70,12 +70,22 @@ def about_margin(measures: list[str] | None) -> bool:
     return bool(measures) and measures[0] == "gross_margin_pct"
 
 
-def amount_of(tool: str, envelope: dict, measures: list[str] | None = None) -> float | None:
-    """The main rupee figure. Percentages, counts and notes have none."""
+def share_row(tool: str, d: dict, frame) -> dict | None:
+    """For "what share of X came from Modern Trade": Modern Trade's row of the breakdown."""
+    if tool != "get_metric" or not frame or not frame.share_of_total or not d.get("group_by"):
+        return None
+    focus = getattr(frame, d["group_by"], None)
+    return next((r for r in d.get("rows", []) if r[d["group_by"]] == focus), None)
+
+
+def amount_of(tool: str, envelope: dict, frame=None) -> float | None:
+    """The main rupee figure. Percentages (margins, shares), counts and notes have none."""
     if not envelope.get("ok"):
         return None
     d = envelope["data"]
-    if tool == "revenue_against_target" and about_margin(measures):
+    if tool == "revenue_against_target" and about_margin(frame.measures if frame else None):
+        return None
+    if share_row(tool, d, frame):
         return None
     if tool == "get_metric":
         return d["value"] if d["unit"] == "INR" else None
@@ -94,14 +104,16 @@ def amount_of(tool: str, envelope: dict, measures: list[str] | None = None) -> f
     return None
 
 
-def headline_numbers(tool: str, envelope: dict, measures: list[str] | None = None) -> list[float]:
+def headline_numbers(tool: str, envelope: dict, frame=None) -> list[float]:
     """Numbers the answer text must state."""
     if not envelope.get("ok"):
         return []
     d = envelope["data"]
-    if tool == "revenue_against_target" and about_margin(measures):
+    if tool == "revenue_against_target" and about_margin(frame.measures if frame else None):
         row = d.get("company") or d["rows"][0]
         return [row["gross_margin_pct"], row["gross_margin_target_pct"]]
+    if row := share_row(tool, d, frame):
+        return [row["share_pct"]]
     if tool == "get_metric":
         return [d["value"]] if d["value"] is not None else []
     if tool == "rank":
@@ -175,8 +187,7 @@ def write(state: dict) -> tuple[str, str]:
     must = musts(state, head)
     figures = collect_figures(findings)
     allowed = set(figures.values()) | verify.numbers_of(all_results(findings))
-    measures = state["frame"].measures if state.get("frame") else None
-    required = headline_numbers(*head, measures) if head else []
+    required = headline_numbers(*head, state.get("frame")) if head else []
     cited = {c for r in all_results(findings) if r["envelope"]["ok"] for c in r["envelope"]["citations"]
              if re.fullmatch(r"M[1-8]", c)}
     system = prompts.WRITER.format(musts="\n".join(m for m, _ in must.values()))
@@ -212,7 +223,11 @@ def template(state: dict, head: tuple[str, dict] | None, must: dict) -> str:
         tool, d = head[0], head[1]["data"]
         if "premise" in must:
             parts.append(f"The figure did not go {state['frame'].claimed_direction}: it went {d['direction']}.")
-        if tool == "get_metric":
+        if row := share_row(tool, d, state.get("frame")):
+            g = d["group_by"]
+            parts.append(f"{row[g]} share of {who(d['filters'])} {LABELS[d['measure']]}, {d['period']}: "
+                         f"{row['share_pct']:.2f}% ({money(row['value'])} of {money(d['value'])}, {d['metric_id']}).")
+        elif tool == "get_metric":
             parts.append(f"{who(d['filters'])} {LABELS[d['measure']]}, {d['period']}: {fmt(d['value'], d['unit'])} "
                          f"({d['metric_id']}).")
         elif tool == "rank":

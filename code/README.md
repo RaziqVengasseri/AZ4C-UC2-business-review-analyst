@@ -98,7 +98,7 @@ What a run writes (nothing else is ever written; the database is opened read-onl
 7. **save**: the result is validated against `schema/result.schema.json`, then filed.
 
 **How the orchestrator decides what runs next.** The routing functions are code over the state:
-`after_gate` (early exit or plan), `next_specialist` (the first name in `pending`, else verify) and
+`after_gate` (early exit or plan), `next_specialist` (the first name in `pending`, else verify),
 `after_verify` (write the answer, rerun the failing specialists, or fall back) and `after_approval`
 (save, stop, or rewrite). No model decides the route.
 

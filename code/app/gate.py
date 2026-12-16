@@ -33,6 +33,7 @@ DOWN_WORDS = (r"\b(drop|dropped|fall|fell|decline|declined|decrease|decreased|sh
 UP_WORDS = (r"\b(rise|rose|grow|grew|increase|increased|improve|improved|jump|jumped)\b"
             r"|(?<!add )(?<!make )(?<!made )\bup\b")
 LOWEST_WORDS = r"\b(lowest|least|worst|smallest|bottom|weakest|poorest)\b"
+SHARE_WORDS = r"\bshare of\b|\bwhat share\b|\bproportion\b|\bpercentage of\b|\bper ?cent of\b|% of\b|\bcontribution to\b"
 INTENT_CUES = {  # words a question of that kind always has
     "target": r"\btargets?\b|\bplan\b|\bgoal\b|\bbudget",
     "promotion": r"\bpromo|\bpr-\d|\bcampaign|\bscheme\b|\boffer\b",
@@ -94,8 +95,9 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
         frame.comparison = rules.comparison
     if frame.write_request or frame.intent == "write_request":
         return _exit("WRITE_REQUEST_REFUSED", "This asks to change data. Analysis is read-only and never changes "
-                     "the source data (RS6). Targets are set by the CFO's office in the planning system: the CFO's "
-                     "office can make this change there.", ["RS6"]), frame, []
+                     "the source data (RS6). Targets are set by the CFO's office in the planning system, so the "
+                     "CFO's office can make a target change there; sales and returns records can only be changed "
+                     "in the systems that record them.", ["RS6"]), frame, []
 
     # The catalog's wording when it recognises the item (from the question or the model's words), else the model's
     known = catalog.not_held_words(question + " " + " ".join(frame.not_held))
@@ -136,6 +138,8 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
         frame.claimed_direction = direction_in(q)
     if not frame.lowest and re.search(LOWEST_WORDS, q):
         frame.lowest = True
+    if not frame.share_of_total and re.search(SHARE_WORDS, q):
+        frame.share_of_total = True
     if frame.promo_id and not re.fullmatch(r"PR-\d{2}", frame.promo_id.upper()):  # a name, not an ID
         frame.promo_id = promo_by_name(frame.promo_id, frame.region, frame.periods)
     elif frame.promo_id:
