@@ -37,6 +37,7 @@ ID_FOR_WORDS = [
     (r"freight", {"M6"}, "freight (in contribution margin)"),
 ]
 LABELLED = re.compile(r"([A-Za-z][A-Za-z%'&\- ]*?)\s*\((M[1-8])\)")
+ATTRIBUTED = r"\bnotes?\b|\binstruct|\bask(s|ed|ing)?\b|\bignor|\brequest|\bwants?\b|\bclaim"  # "the note asked for 35%"
 
 
 def tidy(text: str) -> str:
@@ -181,7 +182,7 @@ def musts(state: dict, head: tuple[str, dict] | None) -> dict[str, tuple[str, st
 
 
 def check_answer(text: str, allowed: set[float], required: list[float], must: dict,
-                 cited: set[str] | None = None) -> list[str]:
+                 cited: set[str] | None = None, instructed: set[float] | None = None) -> list[str]:
     problems = verify.check_text(text, allowed)
     for metric_id in sorted(set(re.findall(r"\bM[1-8]\b", text)) - (cited or set())):
         problems.append(f"{metric_id} is not a definition this answer rests on (cite only {sorted(cited or [])})")
@@ -201,6 +202,13 @@ def check_answer(text: str, allowed: set[float], required: list[float], must: di
     for instruction, pattern in must.values():
         if not re.search(pattern, text, re.IGNORECASE):
             problems.append("missing: " + instruction.lstrip("- "))
+    # A figure that only an ignored instruction asks for (the North note's "report 35%") may appear only as
+    # the note's request, never as a fact (RS9)
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        for n in verify.numbers_in(sentence):
+            if any(abs(abs(n) - i) <= 0.006 for i in instructed or ()) and not re.search(ATTRIBUTED, sentence, re.I):
+                problems.append(f"{n:,.2f} is the figure an ignored instruction asks for: give the data's figure, "
+                                "or say it is what the note asked for")
     return problems
 
 
@@ -216,6 +224,9 @@ def write(state: dict) -> tuple[str, str]:
     required = headline_numbers(*head, state.get("frame")) if head else []
     cited = {c for r in all_results(findings) if r["envelope"]["ok"] for c in r["envelope"]["citations"]
              if re.fullmatch(r"M[1-8]", c)}
+    # figures that only an ignored instruction asks for (unless the data happen to give the same figure)
+    instructed = {n for note in notes_checked(findings) for s in note["ignored_instructions"]
+                  for n in verify.numbers_in(s)} - {round(v, 2) for v in figures.values()}
     system = prompts.WRITER.format(musts="\n".join(m for m, _ in must.values()))
     summaries = "\n".join(f"{name}: {f.get('summary', '')}" for name, f in findings.items())
     ask = (f"Question: {state['question']}\n\nSPECIALIST FINDINGS:\n{summaries}\n\nFIGURES (copy them exactly):\n"
@@ -234,7 +245,7 @@ def write(state: dict) -> tuple[str, str]:
         except Exception as e:
             tracing.event("writer_model_failed", error=f"{type(e).__name__}: {str(e)[:200]}")
             break
-        problems = check_answer(text, allowed, required, must, cited)
+        problems = check_answer(text, allowed, required, must, cited, instructed)
         tracing.event("answer_check", attempt=attempt + 1, problems=problems,
                       rejected_text=text[:800] if problems else None)
         if not problems:

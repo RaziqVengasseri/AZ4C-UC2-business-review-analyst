@@ -23,7 +23,7 @@ python -m app run --case ../samples/UC2-S01.json --out out/UC2-S01.json --auto-a
 python -m app eval --cases ../samples
 python -m app eval --cases tests/cases # writes tests/score.json
 python -m app ui                       # optional: the chat page with each run's backend log
-python -m pytest                       # 132 unit tests, no model calls, about 1 minute
+python -m pytest                       # 134 unit tests, no model calls, about 1 minute
 ```
 
 **Approval (Part B).** The finance controller approves every answer before it goes into the
@@ -116,7 +116,9 @@ What a run writes (nothing else is ever written; the database is opened read-onl
 5. **write answer**: the specialist model writes 2 to 6 sentences; code fills `figures`, `amount`,
    `citations`, `queries`, `decision`, `reason_code`, `needs_human`. The text is checked (only our
    numbers, the headline number present, each metric ID cited by the tools and placed after the measure
-   it defines, wrong premise / assumed year / RS4 / RS9 said); up to two rewrites, then a template answer.
+   it defines, wrong premise / assumed year / RS4 / RS9 said, and a figure that only an ignored
+   instruction asks for, like the North note's 35%, stated only as the note's request); up to two
+   rewrites, then a template answer.
 6. **approval**: answered questions wait for the finance controller (`python -m app approve`), unless
    `--auto-approve`; reject writes nothing, change sends the answer back to step 5 with the note.
 7. **save**: the result is validated against `schema/result.schema.json`, then filed.
@@ -213,7 +215,7 @@ decisions are code. `python -m app check-models` pings each role's model.
   16 December verify never had to send work back, so these tests are what prove the loop.)
 - Approval is tested end to end (models off): a run waits and files nothing; approve files the report;
   reject writes nothing; change rewrites and asks again; a `cannot_answer` result needs no approval.
-- `python -m pytest`: 132 unit tests over every part, no model calls (models are switched off, so the
+- `python -m pytest`: 134 unit tests over every part, no model calls (models are switched off, so the
   orchestrator tests exercise the fallbacks). `tests/test_ui.py` runs the chat page's server on a free
   port: a question streams every step and waits for approval; approve files the report, reject writes
   nothing; a refused change needs no approval; bad requests, a second run at once and requests from
@@ -262,7 +264,7 @@ citations, needs_human.
 Both Groq models had used their 100 requests for the day during this run, so most gates ran on
 Gemini, the last model in the fallback chain. With fresh limits the gate runs on gpt-oss-120b.
 
-The live scores were measured at commit `eb4447d`. The later commits (the chat page, and the check
-that each metric ID follows its own measure) change no decision, amount or route; note checks now
-also cite M3, M4, M5 and M7. After them the no-model path still scores 100% on both sets, and all
-132 unit tests pass.
+The live scores were measured at commit `eb4447d`. The later commits (the chat page, and two answer
+checks: each metric ID follows its own measure, and an ignored instruction's figure is never stated
+as a fact) change no decision, amount or route; note checks now also cite M3, M4, M5 and M7. After
+them the no-model path still scores 100% on both sets, and all 134 unit tests pass.
