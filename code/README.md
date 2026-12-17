@@ -22,7 +22,7 @@ Python 3.12 is required (`uv python install 3.12` installs it next to other vers
 
 ```powershell
 cd code
-uv venv .venv --python 3.12            # or: py -3.12 -m venv .venv
+uv venv .venv --python 3.12 --seed     # --seed puts pip in it; or: py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1             # macOS/Linux: source .venv/bin/activate
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env            # macOS/Linux: cp .env.example .env
