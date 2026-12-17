@@ -23,7 +23,7 @@ python -m app run --case ../samples/UC2-S01.json --out out/UC2-S01.json --auto-a
 python -m app eval --cases ../samples
 python -m app eval --cases tests/cases # writes tests/score.json
 python -m app ui                       # optional: the chat page with each run's backend log
-python -m pytest                       # 137 unit tests, no model calls, about 1 minute
+python -m pytest                       # 155 unit tests, no model calls, about 1 minute
 ```
 
 **Approval (Part B).** The finance controller approves every answer before it goes into the
@@ -91,7 +91,10 @@ What a run writes (nothing else is ever written; the database is opened read-onl
 
 1. **gate**: the orchestrator model reads the question into a `QuestionFrame` (intent, measures,
    periods, region/channel/..., comparison, whether it asks to change data, data we don't hold, whether
-   it's ambiguous). Code then decides, in a fixed order: change data → `WRITE_REQUEST_REFUSED` (RS6,
+   it's ambiguous). Code then decides, in a fixed order: nothing the data covers (a greeting, the weather,
+   a joke, code: no measure, period, known name, target, promotion or note in its words or frame) →
+   `AMBIGUOUS_QUESTION` with a message saying what can be asked (RS7; the result schema has no separate
+   code for off-topic); change data → `WRITE_REQUEST_REFUSED` (RS6,
    naming the CFO's office and the planning system); data not held → `DATA_NOT_AVAILABLE` naming it (RS5);
    period or measure unclear → `AMBIGUOUS_QUESTION` (RS7); months outside the data → `DATA_NOT_AVAILABLE`.
    Code backs the model on everything that drives a decision. A plain reading of the question
@@ -218,7 +221,7 @@ decisions are code. `python -m app check-models` pings each role's model.
   16 December verify never had to send work back, so these tests are what prove the loop.)
 - Approval is tested end to end (models off): a run waits and files nothing; approve files the report;
   reject writes nothing; change rewrites and asks again; a `cannot_answer` result needs no approval.
-- `python -m pytest`: 137 unit tests over every part, no model calls (models are switched off, so the
+- `python -m pytest`: 155 unit tests over every part, no model calls (models are switched off, so the
   orchestrator tests exercise the fallbacks). `tests/test_ui.py` runs the chat page's server on a free
   port: a question streams every step and waits for approval; approve files the report, reject writes
   nothing; a refused change needs no approval; bad requests, a second run at once and requests from
@@ -269,6 +272,8 @@ Gemini, the last model in the fallback chain. With fresh limits the gate runs on
 
 The live scores were measured at commit `eb4447d`. The later commits (the chat page; three answer
 checks: each metric ID follows its own measure, an ignored instruction's figure is never stated as a
-fact, and a "why" answer gives every driver; and the margin bridge's shares shown to the writer as
-percentages, not rupees) change no decision, amount or route; note checks now also cite M3, M4, M5 and
-M7. After them the no-model path still scores 100% on both sets, and all 137 unit tests pass.
+fact, and a "why" answer gives every driver; the margin bridge's shares shown to the writer as
+percentages, not rupees; a clear message for off-topic questions; "which state" and "each store" read
+as data not held) change no decision, amount or route on the 25 sample and test questions; note checks
+now also cite M3, M4, M5 and M7. After them the no-model path still scores 100% on both sets, and all
+155 unit tests pass.

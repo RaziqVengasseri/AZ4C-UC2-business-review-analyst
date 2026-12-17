@@ -29,7 +29,8 @@ NOT_HELD_WORDS = {
     "marketing spend": r"\bmarketing (spend|budget|costs?|expenses?)\b|\bspen[dt] on marketing\b"
                        r"|\badvertis(ing|ement)|\bad spend\b|\bmedia spend\b",
     "location below region": r"\b(city|cities|state-wise|by state|per state|district|pin ?code|by store|"
-                             r"per store|store-level)\b",
+                             r"per store|store-level)\b"
+                             r"|\b(which|what|each|every|per|by|top|all|other|individual) (states?|stores?)\b",
     "forecast": r"\bforecast|\bprojection|\bpredict",
     "inventory": r"\binventory\b|\bstock levels?\b|\bwarehouse stock\b",
     "competitors": r"\bcompetitors?'? (sales|revenue|share)|\bmarket share\b",

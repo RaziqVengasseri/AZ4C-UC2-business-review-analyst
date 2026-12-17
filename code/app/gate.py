@@ -3,6 +3,8 @@
 1. The orchestrator model fills a QuestionFrame (structured output). If every model fails,
    frame_by_rules() reads the question with regular expressions instead, and the run is degraded.
 2. Code then decides, in this order:
+   a question about nothing the data covers (a greeting, the weather, sport, a joke, code)
+                                           -> AMBIGUOUS_QUESTION, saying what can be asked (RS7)
    a request to change data              -> WRITE_REQUEST_REFUSED (RS6)
    data the pack does not hold             -> DATA_NOT_AVAILABLE, naming what is missing (RS5)
    a period or measure we can't pin down   -> AMBIGUOUS_QUESTION (RS7)
@@ -10,6 +12,7 @@
    otherwise                               -> on to the plan
 The model only describes the question. The decision is code, so it is the same every time.
 """
+import functools
 import re
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -46,6 +49,17 @@ INTENT_CUES = {  # words a question of that kind always has
 GROUP_BYS = ("region", "channel", "category", "brand", "product", "customer", "month")
 GROUP_BY_STEMS = {"region": "region", "channel": "channel", "categor": "category", "brand": "brand",
                   "product": "product", "customer": "customer", "month": "month"}
+# Words that tie a question to what the data covers: measures, periods, the data and its parts, targets,
+# promotions, notes. A question with none of them, no known name (region, product, promotion...) and nothing in its
+# frame that code recognises is out of scope. Generic words (results, price, cost, report) are left out on purpose.
+TOPIC_WORDS = re.compile(
+    r"\b(?:sales?|revenues?|turnover|top ?line|margins?|profits?|discounts?|cogs|cost of goods|product costs?|"
+    r"freight|refunds?|returns?|units?|volumes?|contribution|targets?|budgets?|promo\w*|campaigns?|notes?|"
+    r"commentary|managers?|regions?|regional|channels?|categor(?:y|ies)|brands?|products?|customers?|orders?|"
+    r"business|company|kpis?|finance|financial|data|database|tables?|records?|fy\s?'?\d{2,4}|q[1-4]|h[12]|"
+    r"quarters?|years?|months?|ytd|january|february|march|april|june|july|august|september|october|november|"
+    r"december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|(?:19|20)\d{2})\b"
+    r"|\bmay\s*'?\d{2,4}\b|\bin may\b|\bpr?-\d{2,3}\b")
 NEEDS_NO_PERIOD = {"promotion"}  # a named promotion has its own dates
 NEEDS_NO_MEASURE = {"target", "promotion", "note_check", "write_request"}
 SLICES = ("region", "channel", "category", "brand", "product", "customer")
@@ -74,6 +88,8 @@ def decide(question: str, frame: QuestionFrame) -> tuple[dict | None, QuestionFr
     c = catalog.get()
     rules = frame_by_rules(question)  # a plain reading, to fill what the model left out
     frame = _clean(frame)
+    if not on_topic(question, frame):  # first: "make me a sandwich" is no request to change data
+        return _off_topic(), frame, []
     frame.intent = frame.intent or rules.intent
     q = question.lower()
     # An intent that needs a cue word stands only if the question has one (a fallback model once
@@ -198,6 +214,43 @@ def _clean(frame: QuestionFrame) -> QuestionFrame:
     return frame
 
 
+def on_topic(question: str, frame: QuestionFrame) -> bool:
+    """Does the question touch what the data covers? Its own words (TOPIC_WORDS, data we don't hold, a known
+    region, channel, category, brand, product, customer or promotion), or what the model read in it that code
+    recognises (an approved measure, a period the calendar parses, a known name: a question in another
+    language, say). The model's own not_held or intent alone don't count: "hi" is not a value question."""
+    q = question.lower()
+    if TOPIC_WORDS.search(q) or catalog.not_held_words(question) or _names_regex(_names()).search(q):
+        return True
+    last = catalog.get().last_month
+    if any(_measure(m) for m in frame.measures) or any(periods.parse(t, last) for t in frame.periods):
+        return True
+    for dim in SLICES:
+        if value := getattr(frame, dim):
+            try:
+                catalog.normalize(dim, value)
+                return True
+            except (DataNotHeld, BadRequest):
+                pass
+    return bool(frame.promo_id and (re.fullmatch(r"PR-\d{2}", frame.promo_id.strip().upper())
+                                    or promo_by_name(frame.promo_id)))
+
+
+def _names() -> tuple[str, ...]:
+    """The data's names, lowercased; products without their pack size or bracketed text."""
+    c = catalog.get()
+    products = [re.sub(r"\s*\(.*?\)|\s+\d+(?:\.\d+)?\s*(?:g|kg|ml|l)\b", "", n) for n in c.products.values()]
+    channel_words = [w for w in catalog.SYNONYMS["channel"] if w not in ("online", "modern", "general")]
+    names = (c.regions + c.channels + c.categories + c.brands + products + list(c.customers.values())
+             + [p["name"] for p in c.promotions] + channel_words)
+    return tuple(sorted({n.strip().lower() for n in names if n.strip()}))
+
+
+@functools.lru_cache(maxsize=4)
+def _names_regex(names: tuple[str, ...]) -> re.Pattern:
+    return re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names) + r")\b")
+
+
 def direction_in(question: str) -> str | None:
     """'down' if the question says something fell, 'up' if it says it rose, else None."""
     if re.search(DOWN_WORDS, question):
@@ -238,6 +291,15 @@ def _exit(code: str, message: str, citations: list[str]) -> dict:
 def _not_held(what: str, extra: list[str] | None = None) -> dict:
     return _exit("DATA_NOT_AVAILABLE", f"This can't be answered from the data: it needs {what}. We don't estimate, "
                  "extrapolate or use a proxy for missing data (RS5).", ["RS5"] + (extra or []))
+
+
+def _off_topic() -> dict:
+    c = catalog.get()
+    return _exit("AMBIGUOUS_QUESTION", "This assistant only answers questions about Saffron Trail Foods' sales data: "
+                 "sales, discounts, costs and margins, revenue against target, promotions and the regional managers' "
+                 f"notes, from {_label(c.first_month)} to {_label(c.last_month)}. Please ask about a measure and a "
+                 "period, for example \"What was South's gross margin in August 2026?\" or \"Which sales channel had "
+                 "the highest net revenue in Q1 FY27?\" (RS7).", ["RS7"])
 
 
 def _ambiguous(what: str) -> dict:
