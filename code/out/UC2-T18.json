@@ -1,0 +1,25 @@
+{
+  "case_id": "UC2-T18",
+  "decision": "cannot_answer",
+  "reason_code": "AMBIGUOUS_QUESTION",
+  "amount": null,
+  "citations": [
+    "RS7",
+    "finance_calendar"
+  ],
+  "needs_human": false,
+  "trace_id": "UC2-T18-20261217T100940-fc6d7a",
+  "answer": "Please clarify which profit you mean: gross profit (net revenue minus net COGS, M5) or contribution margin (also minus freight, M6). A question must tie to a specific period in the finance calendar and to an approved measure before we answer it (RS7).",
+  "figures": {},
+  "queries": [
+    "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+    "SELECT name FROM regions ORDER BY region_id",
+    "SELECT DISTINCT channel FROM customers ORDER BY channel",
+    "SELECT DISTINCT category FROM products ORDER BY category",
+    "SELECT DISTINCT brand FROM products ORDER BY brand",
+    "SELECT product_id, name FROM products ORDER BY product_id",
+    "SELECT customer_id, name FROM customers ORDER BY customer_id",
+    "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id"
+  ],
+  "run_status": "ok"
+}

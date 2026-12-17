@@ -1,0 +1,82 @@
+{
+  "trace_id": "UC2-S05-20261217T100638-4e8f2b",
+  "case_id": "UC2-S05",
+  "seconds": 1.43,
+  "question": "What was gross margin by salesperson for North in June 2026?",
+  "result": {
+    "case_id": "UC2-S05",
+    "decision": "cannot_answer",
+    "reason_code": "DATA_NOT_AVAILABLE",
+    "amount": null,
+    "citations": [
+      "RS5"
+    ],
+    "needs_human": false,
+    "trace_id": "UC2-S05-20261217T100638-4e8f2b",
+    "answer": "This can't be answered from the data: it needs sales by salesperson or sales representative (the tables have no salesperson field). We don't estimate, extrapolate or use a proxy for missing data (RS5).",
+    "figures": {},
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 1.413,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 1176,
+      "status": "ok",
+      "input_tokens": 1591,
+      "output_tokens": 162,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 1.416,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "value",
+        "measures": [
+          "gross_margin_pct"
+        ],
+        "periods": [
+          "June 2026"
+        ],
+        "region": "North",
+        "group_by": "salesperson",
+        "not_held": [
+          "sales by salesperson"
+        ]
+      },
+      "early_exit": {
+        "reason_code": "DATA_NOT_AVAILABLE",
+        "message": "This can't be answered from the data: it needs sales by salesperson or sales representative (the tables have no salesperson field). We don't estimate, extrapolate or use a proxy for missing data (RS5).",
+        "citations": [
+          "RS5"
+        ]
+      },
+      "periods": []
+    },
+    {
+      "t": 1.425,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 1.425,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-S05.md"
+    }
+  ]
+}

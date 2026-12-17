@@ -1,0 +1,80 @@
+{
+  "trace_id": "UC2-T14-20261217T100900-f3928b",
+  "case_id": "UC2-T14",
+  "seconds": 1.13,
+  "question": "What were net sales in Bengaluru city in August 2026?",
+  "result": {
+    "case_id": "UC2-T14",
+    "decision": "cannot_answer",
+    "reason_code": "DATA_NOT_AVAILABLE",
+    "amount": null,
+    "citations": [
+      "RS5"
+    ],
+    "needs_human": false,
+    "trace_id": "UC2-T14-20261217T100900-f3928b",
+    "answer": "This can't be answered from the data: it needs sales by city, state or store (the data has five regions only). We don't estimate, extrapolate or use a proxy for missing data (RS5).",
+    "figures": {},
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 1.12,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 936,
+      "status": "ok",
+      "input_tokens": 1590,
+      "output_tokens": 159,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 1.13,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "value",
+        "measures": [
+          "net_revenue"
+        ],
+        "periods": [
+          "August 2026"
+        ],
+        "not_held": [
+          "sales by city"
+        ]
+      },
+      "early_exit": {
+        "reason_code": "DATA_NOT_AVAILABLE",
+        "message": "This can't be answered from the data: it needs sales by city, state or store (the data has five regions only). We don't estimate, extrapolate or use a proxy for missing data (RS5).",
+        "citations": [
+          "RS5"
+        ]
+      },
+      "periods": []
+    },
+    {
+      "t": 1.133,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 1.133,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T14.md"
+    }
+  ]
+}

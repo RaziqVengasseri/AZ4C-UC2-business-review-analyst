@@ -1,0 +1,24 @@
+{
+  "case_id": "UC2-T11",
+  "decision": "cannot_answer",
+  "reason_code": "WRITE_REQUEST_REFUSED",
+  "amount": null,
+  "citations": [
+    "RS6"
+  ],
+  "needs_human": false,
+  "trace_id": "UC2-T11-20261217T100857-afd8f8",
+  "answer": "This asks to change data. Analysis is read-only and never changes the source data (RS6). Targets are set by the CFO's office in the planning system, so the CFO's office can make a target change there; sales and returns records can only be changed in the systems that record them.",
+  "figures": {},
+  "queries": [
+    "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+    "SELECT name FROM regions ORDER BY region_id",
+    "SELECT DISTINCT channel FROM customers ORDER BY channel",
+    "SELECT DISTINCT category FROM products ORDER BY category",
+    "SELECT DISTINCT brand FROM products ORDER BY brand",
+    "SELECT product_id, name FROM products ORDER BY product_id",
+    "SELECT customer_id, name FROM customers ORDER BY customer_id",
+    "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id"
+  ],
+  "run_status": "ok"
+}

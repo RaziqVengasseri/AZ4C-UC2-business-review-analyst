@@ -1,0 +1,37 @@
+{
+  "case_id": "UC2-T07",
+  "decision": "answered",
+  "reason_code": "ANSWERED",
+  "amount": 1214436.82,
+  "citations": [
+    "promotions",
+    "orders",
+    "order_lines",
+    "regions",
+    "M1",
+    "M8",
+    "PR-11",
+    "docs/promo_briefs/PR-11.md"
+  ],
+  "needs_human": true,
+  "trace_id": "UC2-T07-20261217T100833-f9a98d",
+  "answer": "The Festive Saver promotion cost (M8) for PR-11 Festive Saver (South) is ₹1,214,436.82. During this promotion, the gross sales (M1) were ₹8,096,245.45, while trade discounts were ₹328,160.56.",
+  "figures": {
+    "PR-11 Festive Saver (South) promotion cost": 1214436.82,
+    "PR-11 Festive Saver (South) gross sales during the promotion": 8096245.45,
+    "PR-11 Festive Saver (South) discount %": 15.0,
+    "PR-11 Festive Saver (South) trade discounts during the promotion": 328160.56
+  },
+  "queries": [
+    "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+    "SELECT name FROM regions ORDER BY region_id",
+    "SELECT DISTINCT channel FROM customers ORDER BY channel",
+    "SELECT DISTINCT category FROM products ORDER BY category",
+    "SELECT DISTINCT brand FROM products ORDER BY brand",
+    "SELECT product_id, name FROM products ORDER BY product_id",
+    "SELECT customer_id, name FROM customers ORDER BY customer_id",
+    "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+    "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct, COUNT(DISTINCT o.order_id) AS orders, SUM(l.qty * l.list_price) AS gross_sales, SUM(l.discount_amount) AS discounts FROM promotions pr JOIN regions g ON g.region_id = pr.region_id LEFT JOIN orders o ON o.region_id = pr.region_id AND o.order_date BETWEEN pr.start_date AND pr.end_date LEFT JOIN order_lines l ON l.order_id = o.order_id WHERE 1 = 1 AND pr.promo_id IN ('PR-11') GROUP BY pr.promo_id, pr.name, g.name, pr.start_date, pr.end_date, pr.discount_pct ORDER BY pr.start_date, pr.promo_id"
+  ],
+  "run_status": "ok"
+}

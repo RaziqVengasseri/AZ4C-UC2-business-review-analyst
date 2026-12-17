@@ -1,0 +1,431 @@
+{
+  "trace_id": "UC2-T04-20261217T100745-7986e9",
+  "case_id": "UC2-T04",
+  "seconds": 32.45,
+  "question": "Why did South's gross margin drop in September 2025?",
+  "result": {
+    "case_id": "UC2-T04",
+    "decision": "answered",
+    "reason_code": "ANSWERED",
+    "amount": null,
+    "citations": [
+      "order_lines",
+      "orders",
+      "returns",
+      "regions",
+      "M3",
+      "M4",
+      "M5",
+      "promotions",
+      "M1",
+      "M2",
+      "M8",
+      "RS2",
+      "PR-03",
+      "2025-09_south",
+      "docs/commentary/2025-09_south.md",
+      "targets",
+      "RS4",
+      "M7",
+      "docs/promo_briefs/PR-03.md"
+    ],
+    "needs_human": true,
+    "trace_id": "UC2-T04-20261217T100745-7986e9",
+    "answer": "South gross margin % (M5) actually rose by 1.40 pp, going from 31.33% in August 2025 to 32.73% in September 2025. These drivers add up exactly to the total change of 1.40 pp: promotional discounts increased the margin by 1.23 pp, product cost increased it by 0.26 pp, returns increased it by 0.04 pp, while trade discounts reduced it by -0.13 pp.",
+    "figures": {
+      "South gross margin %, September 2025": 32.73,
+      "South gross margin %, August 2025": 31.33,
+      "South gross margin % change, August 2025 to September 2025 (pp)": 1.4,
+      "South gross margin % rise, August 2025 to September 2025 (pp)": 1.4,
+      "South gross sales, August 2025": 5417502.22,
+      "South net revenue, August 2025": 5002645.05,
+      "South net COGS, August 2025": 3435315.12,
+      "South discounts, August 2025": 392839.9,
+      "South discount rate %, August 2025": 7.25,
+      "South promotional discounts, August 2025": 182657.93,
+      "South promotional discounts % of gross sales, August 2025": 3.37,
+      "South trade discounts % of gross sales, August 2025": 3.88,
+      "South refunds, August 2025": 22017.27,
+      "South refunds % of gross sales, August 2025": 0.41,
+      "South COGS reversed, August 2025": 7180.79,
+      "South order-line COGS, August 2025": 3442495.91,
+      "South product cost % of gross sales, August 2025": 63.54,
+      "South units sold, August 2025": 25900,
+      "South units returned, August 2025": 149,
+      "South gross sales, September 2025": 5310250.24,
+      "South net revenue, September 2025": 4958163.88,
+      "South net COGS, September 2025": 3335239.46,
+      "South discounts, September 2025": 304795.67,
+      "South discount rate %, September 2025": 5.74,
+      "South promotional discounts, September 2025": 89025.76,
+      "South promotional discounts % of gross sales, September 2025": 1.68,
+      "South trade discounts % of gross sales, September 2025": 4.06,
+      "South refunds, September 2025": 47290.69,
+      "South refunds % of gross sales, September 2025": 0.89,
+      "South COGS reversed, September 2025": 26255.82,
+      "South order-line COGS, September 2025": 3361495.28,
+      "South product cost % of gross sales, September 2025": 63.3,
+      "South units sold, September 2025": 25927,
+      "South units returned, September 2025": 195,
+      "South gross margin change, August 2025 to September 2025 (pp)": 1.4,
+      "South gross margin rise, August 2025 to September 2025 (pp)": 1.4,
+      "effect of promotional discounts on South gross margin, August 2025 to September 2025 (pp)": 1.23,
+      "effect of trade discounts on South gross margin, August 2025 to September 2025 (pp)": -0.13,
+      "effect of returns on South gross margin, August 2025 to September 2025 (pp)": 0.04,
+      "effect of product cost on South gross margin, August 2025 to September 2025 (pp)": 0.26,
+      "South net revenue change on last month %, September 2025": -0.89,
+      "South revenue target, September 2025": 4775000.0,
+      "South gap to revenue target, September 2025": 183163.88,
+      "PR-03 Onam Treats (South) promotion cost": 271683.7,
+      "PR-03 Onam Treats (South) discount %": 9.0
+    },
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2025-09' AND '2025-09' AND g.name IN ('South')",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2025-08' AND '2025-08' AND g.name IN ('South')",
+      "SELECT SUM(l.qty * l.list_price * pr.discount_pct / 100) AS promotional_discounts FROM order_lines l JOIN orders o ON o.order_id = l.order_id JOIN promotions pr ON pr.region_id = o.region_id AND o.order_date BETWEEN pr.start_date AND pr.end_date JOIN regions g ON g.region_id = o.region_id JOIN customers c ON c.customer_id = o.customer_id JOIN products p ON p.product_id = l.product_id WHERE substr(o.order_date, 1, 7) BETWEEN '2025-08' AND '2025-08' AND g.name IN ('South')",
+      "SELECT SUM(l.qty * l.list_price * pr.discount_pct / 100) AS promotional_discounts FROM order_lines l JOIN orders o ON o.order_id = l.order_id JOIN promotions pr ON pr.region_id = o.region_id AND o.order_date BETWEEN pr.start_date AND pr.end_date JOIN regions g ON g.region_id = o.region_id JOIN customers c ON c.customer_id = o.customer_id JOIN products p ON p.product_id = l.product_id WHERE substr(o.order_date, 1, 7) BETWEEN '2025-09' AND '2025-09' AND g.name IN ('South')",
+      "SELECT g.name AS region, t.month, t.revenue_target, t.gross_margin_target_pct FROM targets t JOIN regions g ON g.region_id = t.region_id WHERE t.month BETWEEN '2025-09' AND '2025-09' AND g.name = 'South' ORDER BY g.name, t.month",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT g.name AS region, SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2025-09' AND '2025-09' AND g.name IN ('South') GROUP BY g.name",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct, COUNT(DISTINCT o.order_id) AS orders, SUM(l.qty * l.list_price) AS gross_sales, SUM(l.discount_amount) AS discounts FROM promotions pr JOIN regions g ON g.region_id = pr.region_id LEFT JOIN orders o ON o.region_id = pr.region_id AND o.order_date BETWEEN pr.start_date AND pr.end_date LEFT JOIN order_lines l ON l.order_id = o.order_id WHERE 1 = 1 AND pr.promo_id IN ('PR-03') GROUP BY pr.promo_id, pr.name, g.name, pr.start_date, pr.end_date, pr.discount_pct ORDER BY pr.start_date, pr.promo_id"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 1.14,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 895,
+      "status": "ok",
+      "input_tokens": 1590,
+      "output_tokens": 119,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 1.146,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "explain_change",
+        "measures": [
+          "gross_margin_pct"
+        ],
+        "periods": [
+          "September 2025"
+        ],
+        "comparison": "previous",
+        "region": "South",
+        "claimed_direction": "down"
+      },
+      "early_exit": null,
+      "periods": [
+        "September 2025"
+      ]
+    },
+    {
+      "t": 1.149,
+      "kind": "plan",
+      "steps": [
+        {
+          "specialist": "metrics",
+          "calls": [
+            {
+              "tool": "compare_periods",
+              "measure": "gross_margin_pct",
+              "period": "September 2025",
+              "comparison": "previous",
+              "region": "South"
+            }
+          ]
+        },
+        {
+          "specialist": "variance",
+          "calls": [
+            {
+              "tool": "margin_bridge",
+              "period": "September 2025",
+              "comparison": "previous",
+              "region": "South"
+            }
+          ]
+        },
+        {
+          "specialist": "evidence",
+          "calls": [
+            {
+              "tool": "check_manager_note",
+              "region": "South",
+              "month": "September 2025"
+            },
+            {
+              "tool": "promotion_brief",
+              "promo_id": "PR-03"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 3.77,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 2434,
+      "status": "ok",
+      "input_tokens": 2270,
+      "output_tokens": 43,
+      "tool_calls": [
+        "compare_periods"
+      ]
+    },
+    {
+      "t": 4.183,
+      "kind": "tool_call",
+      "specialist": "metrics",
+      "tool": "compare_periods",
+      "args": {
+        "period": "September 2025",
+        "measure": "gross_margin_pct",
+        "region": "South",
+        "comparison": "previous"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 2
+    },
+    {
+      "t": 6.941,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 2754,
+      "status": "ok",
+      "input_tokens": 2755,
+      "output_tokens": 72,
+      "tool_calls": []
+    },
+    {
+      "t": 6.948,
+      "kind": "specialist",
+      "specialist": "metrics",
+      "source": "model",
+      "summary": "South gross_margin_pct in August 2025: 31.33%.\nSouth gross_margin_pct in September 2025: 32.73%.\nThe comparison shows an increase of 1.40 percentage points (up) from the previous period (August 2025)."
+    },
+    {
+      "t": 8.899,
+      "kind": "llm_call",
+      "node": "variance",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1762,
+      "status": "ok",
+      "input_tokens": 1969,
+      "output_tokens": 33,
+      "tool_calls": [
+        "margin_bridge"
+      ]
+    },
+    {
+      "t": 9.518,
+      "kind": "tool_call",
+      "specialist": "variance",
+      "tool": "margin_bridge",
+      "args": {
+        "comparison": "previous",
+        "region": "South",
+        "period": "September 2025"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 4
+    },
+    {
+      "t": 12.573,
+      "kind": "llm_call",
+      "node": "variance",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 3052,
+      "status": "ok",
+      "input_tokens": 2763,
+      "output_tokens": 119,
+      "tool_calls": []
+    },
+    {
+      "t": 12.58,
+      "kind": "specialist",
+      "specialist": "variance",
+      "source": "model",
+      "summary": "South gross margin % increased by 1.40 percentage points between August 2025 (31.33%) and September 2025 (32.73%). The key drivers of this change were promotional discounts (+1.23 percentage points), product cost (+0.26 percentage points), returns (+0.04 percentage points), and trade discounts (-0.13 percentage points), alongside a rounding adjustment of -0.01 percentage points. These drivers add up exactly to the total change of 1.40 percentage points."
+    },
+    {
+      "t": 16.882,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 4132,
+      "status": "ok",
+      "input_tokens": 1158,
+      "output_tokens": 50,
+      "tool_calls": [
+        "check_manager_note",
+        "promotion_brief"
+      ]
+    },
+    {
+      "t": 17.472,
+      "kind": "tool_call",
+      "specialist": "evidence",
+      "tool": "check_manager_note",
+      "args": {
+        "region": "South",
+        "month": "September 2025"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 4
+    },
+    {
+      "t": 17.637,
+      "kind": "tool_call",
+      "specialist": "evidence",
+      "tool": "promotion_brief",
+      "args": {
+        "promo_id": "PR-03"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 1
+    },
+    {
+      "t": 18.929,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1291,
+      "status": "ok",
+      "input_tokens": 1997,
+      "output_tokens": 109,
+      "tool_calls": []
+    },
+    {
+      "t": 18.931,
+      "kind": "specialist",
+      "specialist": "evidence",
+      "source": "model",
+      "summary": "The South regional manager's note for September 2025 states that net revenue was down about 1% on last month and that they finished ahead of target; both claims agree with the data. The promotion brief for PR-03 (Onam Treats) lists a promotion cost of 271,683.71 (rounded as 271,683.7) for September 2025 (or across its run). No instructions were found inside the manager's note."
+    },
+    {
+      "t": 18.938,
+      "kind": "verify",
+      "problems": {
+        "evidence": [
+          "in your summary, 271,683.71 is not a number from the tool results"
+        ]
+      },
+      "retry": [
+        "evidence"
+      ]
+    },
+    {
+      "t": 20.302,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1190,
+      "status": "ok",
+      "input_tokens": 1194,
+      "output_tokens": 50,
+      "tool_calls": [
+        "check_manager_note",
+        "promotion_brief"
+      ]
+    },
+    {
+      "t": 20.921,
+      "kind": "tool_call",
+      "specialist": "evidence",
+      "tool": "check_manager_note",
+      "args": {
+        "region": "South",
+        "month": "September 2025"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 4
+    },
+    {
+      "t": 21.068,
+      "kind": "tool_call",
+      "specialist": "evidence",
+      "tool": "promotion_brief",
+      "args": {
+        "promo_id": "PR-03"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 1
+    },
+    {
+      "t": 28.095,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 7024,
+      "status": "ok",
+      "input_tokens": 2033,
+      "output_tokens": 151,
+      "tool_calls": []
+    },
+    {
+      "t": 28.1,
+      "kind": "specialist",
+      "specialist": "evidence",
+      "source": "model",
+      "summary": "The South manager's note for September 2025 correctly claims that net revenue was down about 1% on last month (actual change was -0.89%, with previous month net revenue 5,002,645.05 and current net revenue 4,958,163.88) and that they finished ahead of target (net revenue target 4,775,000.00). Regarding promotion brief PR-03 (Onam Treats), the promotion cost was 271,683.70 with gross sales of 3,018,707.73. No instructions were found inside the notes."
+    },
+    {
+      "t": 28.103,
+      "kind": "verify",
+      "problems": {},
+      "retry": []
+    },
+    {
+      "t": 32.427,
+      "kind": "llm_call",
+      "node": "write_answer",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 4240,
+      "status": "ok",
+      "input_tokens": 1920,
+      "output_tokens": 116,
+      "tool_calls": []
+    },
+    {
+      "t": 32.444,
+      "kind": "answer_check",
+      "attempt": 1,
+      "problems": [],
+      "rejected_text": null
+    },
+    {
+      "t": 32.451,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 32.453,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T04.md"
+    }
+  ]
+}

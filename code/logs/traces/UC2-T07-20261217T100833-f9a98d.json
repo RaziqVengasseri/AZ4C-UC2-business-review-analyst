@@ -1,0 +1,213 @@
+{
+  "trace_id": "UC2-T07-20261217T100833-f9a98d",
+  "case_id": "UC2-T07",
+  "seconds": 11.68,
+  "question": "How much did the Festive Saver promotion cost?",
+  "result": {
+    "case_id": "UC2-T07",
+    "decision": "answered",
+    "reason_code": "ANSWERED",
+    "amount": 1214436.82,
+    "citations": [
+      "promotions",
+      "orders",
+      "order_lines",
+      "regions",
+      "M1",
+      "M8",
+      "PR-11",
+      "docs/promo_briefs/PR-11.md"
+    ],
+    "needs_human": true,
+    "trace_id": "UC2-T07-20261217T100833-f9a98d",
+    "answer": "The Festive Saver promotion cost (M8) for PR-11 Festive Saver (South) is ₹1,214,436.82. During this promotion, the gross sales (M1) were ₹8,096,245.45, while trade discounts were ₹328,160.56.",
+    "figures": {
+      "PR-11 Festive Saver (South) promotion cost": 1214436.82,
+      "PR-11 Festive Saver (South) gross sales during the promotion": 8096245.45,
+      "PR-11 Festive Saver (South) discount %": 15.0,
+      "PR-11 Festive Saver (South) trade discounts during the promotion": 328160.56
+    },
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct, COUNT(DISTINCT o.order_id) AS orders, SUM(l.qty * l.list_price) AS gross_sales, SUM(l.discount_amount) AS discounts FROM promotions pr JOIN regions g ON g.region_id = pr.region_id LEFT JOIN orders o ON o.region_id = pr.region_id AND o.order_date BETWEEN pr.start_date AND pr.end_date LEFT JOIN order_lines l ON l.order_id = o.order_id WHERE 1 = 1 AND pr.promo_id IN ('PR-11') GROUP BY pr.promo_id, pr.name, g.name, pr.start_date, pr.end_date, pr.discount_pct ORDER BY pr.start_date, pr.promo_id"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 0.959,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 827,
+      "status": "ok",
+      "input_tokens": 3123,
+      "output_tokens": 131,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 0.966,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "promotion",
+        "promo_id": "PR-11"
+      },
+      "early_exit": null,
+      "periods": []
+    },
+    {
+      "t": 0.967,
+      "kind": "plan",
+      "steps": [
+        {
+          "specialist": "metrics",
+          "calls": [
+            {
+              "tool": "promotion_cost",
+              "promo_id": "PR-11"
+            }
+          ]
+        },
+        {
+          "specialist": "evidence",
+          "calls": [
+            {
+              "tool": "promotion_brief",
+              "promo_id": "PR-11"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 2.227,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1149,
+      "status": "ok",
+      "input_tokens": 2239,
+      "output_tokens": 22,
+      "tool_calls": [
+        "promotion_cost"
+      ]
+    },
+    {
+      "t": 2.291,
+      "kind": "tool_call",
+      "specialist": "metrics",
+      "tool": "promotion_cost",
+      "args": {
+        "promo_id": "PR-11"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 1
+    },
+    {
+      "t": 3.198,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 893,
+      "status": "ok",
+      "input_tokens": 2494,
+      "output_tokens": 96,
+      "tool_calls": []
+    },
+    {
+      "t": 3.198,
+      "kind": "specialist",
+      "specialist": "metrics",
+      "source": "model",
+      "summary": "The promotion cost for PR-11 (\"Festive Saver\", which ran in the South region) is Rs. 1,214,436.82, with a total gross sales of Rs. 8,096,245.45 and total discounts of Rs. 1,542,597.38 (including trade discounts of Rs. 328,160.56)."
+    },
+    {
+      "t": 5.722,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 2413,
+      "status": "ok",
+      "input_tokens": 1124,
+      "output_tokens": 21,
+      "tool_calls": [
+        "promotion_brief"
+      ]
+    },
+    {
+      "t": 5.804,
+      "kind": "tool_call",
+      "specialist": "evidence",
+      "tool": "promotion_brief",
+      "args": {
+        "promo_id": "PR-11"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 1
+    },
+    {
+      "t": 6.974,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1185,
+      "status": "ok",
+      "input_tokens": 1521,
+      "output_tokens": 115,
+      "tool_calls": []
+    },
+    {
+      "t": 6.994,
+      "kind": "specialist",
+      "specialist": "evidence",
+      "source": "model",
+      "summary": "The promotion brief for PR-11 outlines the objective to win shelf share from a new competitor in South Modern Trade with an expected volume uplift of 20–30%. According to the promotion data, the promotion cost for PR-11 is 1,214,436.82, gross sales are 8,096,245.45, trade discounts are 328,160.56, and total discounts are 1,542,597.38."
+    },
+    {
+      "t": 6.994,
+      "kind": "verify",
+      "problems": {},
+      "retry": []
+    },
+    {
+      "t": 11.67,
+      "kind": "llm_call",
+      "node": "write_answer",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 4578,
+      "status": "ok",
+      "input_tokens": 673,
+      "output_tokens": 76,
+      "tool_calls": []
+    },
+    {
+      "t": 11.67,
+      "kind": "answer_check",
+      "attempt": 1,
+      "problems": [],
+      "rejected_text": null
+    },
+    {
+      "t": 11.677,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 11.679,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T07.md"
+    }
+  ]
+}

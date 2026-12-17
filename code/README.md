@@ -93,6 +93,12 @@ What a run writes (nothing else is ever written; the database is opened read-onl
 | `logs/checkpoints.sqlite` | the state of runs waiting for approval |
 | `logs/ui_runs/<trace_id>.jsonl` | chat page only: every step of the run as the page showed it |
 
+**Outputs included in this repository.** Everything one `eval` run wrote, with the live models on 17
+December 2026, for all 25 questions (`../samples` and `tests/cases`): the 25 results in `out/`, their
+reports in `../mock_system/report_store/`, their traces in `logs/traces/`, every SQL query in
+`../mock_system/audit/query_log.jsonl` and every model call in `logs/llm_calls.jsonl`. Other runs'
+files stay out of git (`out/` and `logs/` are ignored; these were added on purpose).
+
 ## Design
 
 **Models read and write language; code makes every number and every decision.** A LangGraph
@@ -268,21 +274,23 @@ share, which is now handled (`share_of_total`) and tested.
 amount within tolerance, key_numbers found among the figures and amount, must_cite found in
 citations, needs_human.
 
-**Scores** (live models, 16 December 2026, the code in this repository):
+**Scores** (live models, 17 December 2026, the final code in this repository; this run's outputs are
+in the repository, see "Outputs included in this repository" above):
 
 | Set | Score | Notes |
 | --- | --- | --- |
 | `../samples` (5) | **100%** | all `run_status: ok` |
-| `tests/cases` (20) | **100%** (`tests/score.json`) | 19 `ok`, 1 `degraded`: in T07 all three models were rate-limited for the gate, so the rules reader read the question, still correctly |
+| `tests/cases` (20) | **100%** (`tests/score.json`) | all `run_status: ok` |
 | no model at all (fallback path only) | samples 100%, `tests/cases` 100% | what a run gives when every provider is down |
 
-Both Groq models had used their 100 requests for the day during this run, so most gates ran on
-Gemini, the last model in the fallback chain. With fresh limits the gate runs on gpt-oss-120b.
+In this run the gate ran on gpt-oss-120b (once on Qwen, after a reply that failed Groq's schema check),
+and the agents and the writer on Gemini. Three Gemini rate limits were absorbed by the fallback chain
+(Qwen, then gpt-oss-120b) without degrading any run. All 106 model calls are in `logs/llm_calls.jsonl`.
 
-The live scores were measured at commit `eb4447d`. The later commits (the chat page; three answer
-checks: each metric ID follows its own measure, an ignored instruction's figure is never stated as a
-fact, and a "why" answer gives every driver; the margin bridge's shares shown to the writer as
-percentages, not rupees; a clear message for off-topic questions; "which state" and "each store" read
-as data not held) change no decision, amount or route on the 25 sample and test questions; note checks
-now also cite M3, M4, M5 and M7. After them the no-model path still scores 100% on both sets, and all
-155 unit tests pass.
+The first live measurement (16 December, commit `eb4447d`) also scored 100% on both sets; T07 was
+`degraded` there because all three models were rate-limited at its gate, so the rules reader read it,
+correctly. Since then: the chat page; three answer checks (each metric ID follows its own measure, an
+ignored instruction's figure is never stated as a fact, a "why" answer gives every driver); the margin
+bridge's shares shown to the writer as percentages, not rupees; a clear message for off-topic
+questions; "which state" and "each store" read as data not held; traces record paths relative to the
+repository. All 155 unit tests pass.

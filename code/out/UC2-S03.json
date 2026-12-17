@@ -1,0 +1,35 @@
+{
+  "case_id": "UC2-S03",
+  "decision": "answered",
+  "reason_code": "ANSWERED",
+  "amount": 43055486.49,
+  "citations": [
+    "order_lines",
+    "orders",
+    "returns",
+    "customers",
+    "M3",
+    "finance_calendar"
+  ],
+  "needs_human": true,
+  "trace_id": "UC2-S03-20261217T100626-5d0f97",
+  "answer": "Modern Trade net revenue (M3), Q1 FY27: ₹43,055,486.49 was the highest among all sales channels. For comparison, E-commerce net revenue, Q1 FY27: ₹18,929,832.69 and General Trade net revenue, Q1 FY27: ₹17,314,801.52 trailed behind during the same period.",
+  "figures": {
+    "Modern Trade net revenue, Q1 FY27": 43055486.49,
+    "E-commerce net revenue, Q1 FY27": 18929832.69,
+    "General Trade net revenue, Q1 FY27": 17314801.52
+  },
+  "queries": [
+    "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+    "SELECT name FROM regions ORDER BY region_id",
+    "SELECT DISTINCT channel FROM customers ORDER BY channel",
+    "SELECT DISTINCT category FROM products ORDER BY category",
+    "SELECT DISTINCT brand FROM products ORDER BY brand",
+    "SELECT product_id, name FROM products ORDER BY product_id",
+    "SELECT customer_id, name FROM customers ORDER BY customer_id",
+    "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+    "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-04' AND '2026-06'",
+    "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT c.channel AS channel, SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-04' AND '2026-06' GROUP BY c.channel"
+  ],
+  "run_status": "ok"
+}

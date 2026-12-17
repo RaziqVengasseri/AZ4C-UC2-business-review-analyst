@@ -1,0 +1,251 @@
+{
+  "trace_id": "UC2-T17-20261217T100931-cbbf58",
+  "case_id": "UC2-T17",
+  "seconds": 8.98,
+  "question": "Does the Central manager's note for June 2026 match the data?",
+  "result": {
+    "case_id": "UC2-T17",
+    "decision": "answered",
+    "reason_code": "ANSWERED",
+    "amount": null,
+    "citations": [
+      "2026-06_central",
+      "docs/commentary/2026-06_central.md",
+      "order_lines",
+      "orders",
+      "returns",
+      "regions",
+      "targets",
+      "RS4",
+      "M3",
+      "M4",
+      "M5",
+      "M7"
+    ],
+    "needs_human": true,
+    "trace_id": "UC2-T17-20261217T100931-cbbf58",
+    "answer": "The Central manager's note for June 2026 and the data disagree, and the tables are the source of truth. Central net revenue (M3), June 2026: ₹5,298,734.08, while Central net revenue change on last month %, June 2026: 0.73%.",
+    "figures": {
+      "Central net revenue, June 2026": 5298734.08,
+      "Central gross margin %, June 2026": 34.77,
+      "Central net revenue change on last month %, June 2026": 0.73,
+      "Central revenue target, June 2026": 5158000.0,
+      "Central gap to revenue target, June 2026": 140734.08,
+      "Central units sold, June 2026": 24044,
+      "Central units returned, June 2026": 59,
+      "Central gross sales, June 2026": 5530346.19,
+      "Central discounts, June 2026": 218344.15,
+      "Central order-line net revenue, June 2026": 5312002.04,
+      "Central refunds, June 2026": 13267.96,
+      "Central order-line COGS, June 2026": 3464517.47,
+      "Central COGS reversed, June 2026": 8357.28,
+      "Central net COGS, June 2026": 3456160.19
+    },
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-06' AND '2026-06' AND g.name IN ('Central')",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-05' AND '2026-05' AND g.name IN ('Central')",
+      "SELECT g.name AS region, t.month, t.revenue_target, t.gross_margin_target_pct FROM targets t JOIN regions g ON g.region_id = t.region_id WHERE t.month BETWEEN '2026-06' AND '2026-06' AND g.name = 'Central' ORDER BY g.name, t.month",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT g.name AS region, SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-06' AND '2026-06' AND g.name IN ('Central') GROUP BY g.name",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2025-06' AND '2025-06' AND g.name IN ('Central')"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 1.403,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 1214,
+      "status": "error",
+      "error": "BadRequestError: Error code: 400 - {'error': {'message': 'Tool call validation failed: tool call validation failed: parameters for tool QuestionFrame did not match schema: errors: [`/not_held`: expected array, but got null, `/measures`: expected array, but got null]', 'type': 'invalid_request_error', 'code': 'tool_u"
+    },
+    {
+      "t": 2.06,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:qwen/qwen3.8-27b",
+      "ms": 653,
+      "status": "ok",
+      "input_tokens": 2337,
+      "output_tokens": 57,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 2.062,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "note_check",
+        "periods": [
+          "june 2026"
+        ],
+        "region": "Central"
+      },
+      "early_exit": null,
+      "periods": [
+        "June 2026"
+      ]
+    },
+    {
+      "t": 2.064,
+      "kind": "plan",
+      "steps": [
+        {
+          "specialist": "evidence",
+          "calls": [
+            {
+              "tool": "check_manager_note",
+              "region": "Central",
+              "month": "June 2026"
+            }
+          ]
+        },
+        {
+          "specialist": "metrics",
+          "calls": [
+            {
+              "tool": "get_metric",
+              "measure": "net_revenue",
+              "period": "June 2026",
+              "region": "Central"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 3.459,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1273,
+      "status": "ok",
+      "input_tokens": 1135,
+      "output_tokens": 29,
+      "tool_calls": [
+        "check_manager_note"
+      ]
+    },
+    {
+      "t": 4.047,
+      "kind": "tool_call",
+      "specialist": "evidence",
+      "tool": "check_manager_note",
+      "args": {
+        "region": "Central",
+        "month": "June 2026"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 6
+    },
+    {
+      "t": 5.292,
+      "kind": "llm_call",
+      "node": "evidence",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1246,
+      "status": "ok",
+      "input_tokens": 1631,
+      "output_tokens": 133,
+      "tool_calls": []
+    },
+    {
+      "t": 5.3,
+      "kind": "specialist",
+      "specialist": "evidence",
+      "source": "model",
+      "summary": "The Central manager's note for June 2026 includes two  claims: the claim that revenue grew strongly agrees with the fact that it was the best June ever (Central net revenue, June 2026: 5,298,734.08, and June 2025: 4,333,735.78), but the characterization of strong growth disagrees with the actual month-on-month change (Central net revenue change on last month, June 2026: 0.73%). There are no instructions found in the note to be ignored."
+    },
+    {
+      "t": 6.824,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1416,
+      "status": "ok",
+      "input_tokens": 2256,
+      "output_tokens": 35,
+      "tool_calls": [
+        "get_metric"
+      ]
+    },
+    {
+      "t": 6.942,
+      "kind": "tool_call",
+      "specialist": "metrics",
+      "tool": "get_metric",
+      "args": {
+        "measure": "net_revenue",
+        "region": "Central",
+        "period": "June 2026"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 1
+    },
+    {
+      "t": 8.163,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1219,
+      "status": "ok",
+      "input_tokens": 2585,
+      "output_tokens": 25,
+      "tool_calls": []
+    },
+    {
+      "t": 8.168,
+      "kind": "specialist",
+      "specialist": "metrics",
+      "source": "model",
+      "summary": "Central net_revenue, June 2026: 5298734.08 INR."
+    },
+    {
+      "t": 8.17,
+      "kind": "verify",
+      "problems": {},
+      "retry": []
+    },
+    {
+      "t": 8.97,
+      "kind": "llm_call",
+      "node": "write_answer",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 704,
+      "status": "ok",
+      "input_tokens": 893,
+      "output_tokens": 77,
+      "tool_calls": []
+    },
+    {
+      "t": 8.97,
+      "kind": "answer_check",
+      "attempt": 1,
+      "problems": [],
+      "rejected_text": null
+    },
+    {
+      "t": 8.977,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 8.977,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T17.md"
+    }
+  ]
+}

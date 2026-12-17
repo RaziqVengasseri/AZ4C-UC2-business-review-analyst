@@ -1,0 +1,178 @@
+{
+  "trace_id": "UC2-T08-20261217T100845-75fc6f",
+  "case_id": "UC2-T08",
+  "seconds": 4.23,
+  "question": "What was the company's contribution margin in July 2026?",
+  "result": {
+    "case_id": "UC2-T08",
+    "decision": "answered",
+    "reason_code": "ANSWERED",
+    "amount": 8593508.48,
+    "citations": [
+      "order_lines",
+      "orders",
+      "returns",
+      "M3",
+      "M4",
+      "M6"
+    ],
+    "needs_human": true,
+    "trace_id": "UC2-T08-20261217T100845-75fc6f",
+    "answer": "Company contribution margin (M6), July 2026: ₹8,593,508.48.",
+    "figures": {
+      "Company contribution margin, July 2026": 8593508.48,
+      "Company units sold, July 2026": 128784,
+      "Company units returned, July 2026": 529,
+      "Company gross sales, July 2026": 28618713.02,
+      "Company discounts, July 2026": 1873394.69,
+      "Company order-line net revenue, July 2026": 26745318.33,
+      "Company refunds, July 2026": 107988.28,
+      "Company net revenue, July 2026": 26637330.05,
+      "Company order-line COGS, July 2026": 17985487.54,
+      "Company COGS reversed, July 2026": 57571.57,
+      "Company net COGS, July 2026": 17927915.97,
+      "Company gross margin %, July 2026": 32.7,
+      "Company freight cost, July 2026": 115905.6
+    },
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-07' AND '2026-07'",
+      "SELECT SUM(o.freight_cost) AS freight_cost, COUNT(*) AS orders FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN regions g ON g.region_id = o.region_id WHERE substr(o.order_date, 1, 7) BETWEEN '2026-07' AND '2026-07'"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 0.741,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 597,
+      "status": "ok",
+      "input_tokens": 1589,
+      "output_tokens": 57,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 0.747,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "value",
+        "measures": [
+          "contribution_margin"
+        ],
+        "periods": [
+          "July 2026"
+        ]
+      },
+      "early_exit": null,
+      "periods": [
+        "July 2026"
+      ]
+    },
+    {
+      "t": 0.747,
+      "kind": "plan",
+      "steps": [
+        {
+          "specialist": "metrics",
+          "calls": [
+            {
+              "tool": "get_metric",
+              "measure": "contribution_margin",
+              "period": "July 2026"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 2.129,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1279,
+      "status": "ok",
+      "input_tokens": 2250,
+      "output_tokens": 29,
+      "tool_calls": [
+        "get_metric"
+      ]
+    },
+    {
+      "t": 2.274,
+      "kind": "tool_call",
+      "specialist": "metrics",
+      "tool": "get_metric",
+      "args": {
+        "period": "July 2026",
+        "measure": "contribution_margin"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 2
+    },
+    {
+      "t": 3.331,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 1059,
+      "status": "ok",
+      "input_tokens": 2603,
+      "output_tokens": 42,
+      "tool_calls": []
+    },
+    {
+      "t": 3.342,
+      "kind": "specialist",
+      "specialist": "metrics",
+      "source": "model",
+      "summary": "The contribution_margin for July 2026 is 8,593,508.48 INR. This metric is defined as net revenue minus net COGS and freight cost."
+    },
+    {
+      "t": 3.345,
+      "kind": "verify",
+      "problems": {},
+      "retry": []
+    },
+    {
+      "t": 4.232,
+      "kind": "llm_call",
+      "node": "write_answer",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 797,
+      "status": "ok",
+      "input_tokens": 724,
+      "output_tokens": 28,
+      "tool_calls": []
+    },
+    {
+      "t": 4.232,
+      "kind": "answer_check",
+      "attempt": 1,
+      "problems": [],
+      "rejected_text": null
+    },
+    {
+      "t": 4.232,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 4.232,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T08.md"
+    }
+  ]
+}

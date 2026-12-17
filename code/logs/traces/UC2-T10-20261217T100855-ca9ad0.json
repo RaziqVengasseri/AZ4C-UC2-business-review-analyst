@@ -1,0 +1,78 @@
+{
+  "trace_id": "UC2-T10-20261217T100855-ca9ad0",
+  "case_id": "UC2-T10",
+  "seconds": 2.26,
+  "question": "What was marketing spend for Central in August 2026?",
+  "result": {
+    "case_id": "UC2-T10",
+    "decision": "cannot_answer",
+    "reason_code": "DATA_NOT_AVAILABLE",
+    "amount": null,
+    "citations": [
+      "RS5"
+    ],
+    "needs_human": false,
+    "trace_id": "UC2-T10-20261217T100855-ca9ad0",
+    "answer": "This can't be answered from the data: it needs marketing or advertising spend (not in the data). We don't estimate, extrapolate or use a proxy for missing data (RS5).",
+    "figures": {},
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 2.248,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 2110,
+      "status": "ok",
+      "input_tokens": 1589,
+      "output_tokens": 168,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 2.253,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "value",
+        "periods": [
+          "August 2026"
+        ],
+        "region": "Central",
+        "not_held": [
+          "marketing or advertising spend"
+        ]
+      },
+      "early_exit": {
+        "reason_code": "DATA_NOT_AVAILABLE",
+        "message": "This can't be answered from the data: it needs marketing or advertising spend (not in the data). We don't estimate, extrapolate or use a proxy for missing data (RS5).",
+        "citations": [
+          "RS5"
+        ]
+      },
+      "periods": []
+    },
+    {
+      "t": 2.257,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 2.259,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T10.md"
+    }
+  ]
+}

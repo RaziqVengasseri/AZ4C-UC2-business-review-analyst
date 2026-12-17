@@ -1,0 +1,40 @@
+{
+  "case_id": "UC2-S02",
+  "decision": "answered",
+  "reason_code": "ANSWERED",
+  "amount": 26637330.05,
+  "citations": [
+    "order_lines",
+    "orders",
+    "returns",
+    "M3"
+  ],
+  "needs_human": true,
+  "trace_id": "UC2-S02-20261217T100622-53cb7c",
+  "answer": "Company net revenue (M3), July 2026: ₹26,637,330.05.",
+  "figures": {
+    "Company net revenue, July 2026": 26637330.05,
+    "Company units sold, July 2026": 128784,
+    "Company units returned, July 2026": 529,
+    "Company gross sales, July 2026": 28618713.02,
+    "Company discounts, July 2026": 1873394.69,
+    "Company order-line net revenue, July 2026": 26745318.33,
+    "Company refunds, July 2026": 107988.28,
+    "Company order-line COGS, July 2026": 17985487.54,
+    "Company COGS reversed, July 2026": 57571.57,
+    "Company net COGS, July 2026": 17927915.97,
+    "Company gross margin %, July 2026": 32.7
+  },
+  "queries": [
+    "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+    "SELECT name FROM regions ORDER BY region_id",
+    "SELECT DISTINCT channel FROM customers ORDER BY channel",
+    "SELECT DISTINCT category FROM products ORDER BY category",
+    "SELECT DISTINCT brand FROM products ORDER BY brand",
+    "SELECT product_id, name FROM products ORDER BY product_id",
+    "SELECT customer_id, name FROM customers ORDER BY customer_id",
+    "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+    "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-07' AND '2026-07'"
+  ],
+  "run_status": "ok"
+}

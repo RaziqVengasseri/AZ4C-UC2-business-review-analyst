@@ -148,8 +148,16 @@ def save_node(state: State) -> dict:
                 "not needed": "not needed (no answer for the leadership report)"}.get(state.get("approval"),
                                                                                      state.get("approval"))
     path = report.file_report(result, state["question"], approval)
-    tracing.event("saved", report=str(path))
+    tracing.event("saved", report=repo_path(path))
     return {}
+
+
+def repo_path(path) -> str:
+    """A path as traces record it: relative to the repository, so no home folder (or user name) is in a trace."""
+    try:
+        return path.resolve().relative_to(config.REPO_DIR).as_posix()
+    except ValueError:  # outside the repository (a test's temporary folder): the file name is enough
+        return path.name
 
 
 # ---------------------------------------------------------------- the result

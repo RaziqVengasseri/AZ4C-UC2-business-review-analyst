@@ -1,0 +1,77 @@
+{
+  "trace_id": "UC2-T13-20261217T100859-bf08b8",
+  "case_id": "UC2-T13",
+  "seconds": 1.07,
+  "question": "How did we do last year?",
+  "result": {
+    "case_id": "UC2-T13",
+    "decision": "cannot_answer",
+    "reason_code": "AMBIGUOUS_QUESTION",
+    "amount": null,
+    "citations": [
+      "RS7",
+      "finance_calendar"
+    ],
+    "needs_human": false,
+    "trace_id": "UC2-T13-20261217T100859-bf08b8",
+    "answer": "Please clarify the period or the measure. A question must tie to a specific period in the finance calendar and to an approved measure before we answer it (RS7).",
+    "figures": {},
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 1.059,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 903,
+      "status": "ok",
+      "input_tokens": 1584,
+      "output_tokens": 97,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 1.065,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "value",
+        "periods": [
+          "last year"
+        ],
+        "ambiguous": true
+      },
+      "early_exit": {
+        "reason_code": "AMBIGUOUS_QUESTION",
+        "message": "Please clarify the period or the measure. A question must tie to a specific period in the finance calendar and to an approved measure before we answer it (RS7).",
+        "citations": [
+          "RS7",
+          "finance_calendar"
+        ]
+      },
+      "periods": []
+    },
+    {
+      "t": 1.071,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 1.072,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T13.md"
+    }
+  ]
+}

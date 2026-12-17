@@ -1,0 +1,179 @@
+{
+  "trace_id": "UC2-T02-20261217T100655-ea88c7",
+  "case_id": "UC2-T02",
+  "seconds": 10.98,
+  "question": "What was North's gross margin in September 2026?",
+  "result": {
+    "case_id": "UC2-T02",
+    "decision": "answered",
+    "reason_code": "ANSWERED",
+    "amount": null,
+    "citations": [
+      "order_lines",
+      "orders",
+      "returns",
+      "regions",
+      "M3",
+      "M4",
+      "M5"
+    ],
+    "needs_human": true,
+    "trace_id": "UC2-T02-20261217T100655-ea88c7",
+    "answer": "North gross margin percentage (M5) for September 2026 is 34.55%.",
+    "figures": {
+      "North gross margin %, September 2026": 34.55,
+      "North units sold, September 2026": 28211,
+      "North units returned, September 2026": 117,
+      "North gross sales, September 2026": 6266512.16,
+      "North discounts, September 2026": 252965.56,
+      "North order-line net revenue, September 2026": 6013546.6,
+      "North refunds, September 2026": 19694.7,
+      "North net revenue, September 2026": 5993851.9,
+      "North order-line COGS, September 2026": 3930571.86,
+      "North COGS reversed, September 2026": 7707.96,
+      "North net COGS, September 2026": 3922863.9
+    },
+    "queries": [
+      "SELECT MIN(substr(order_date, 1, 7)) AS first, MAX(substr(order_date, 1, 7)) AS last FROM orders",
+      "SELECT name FROM regions ORDER BY region_id",
+      "SELECT DISTINCT channel FROM customers ORDER BY channel",
+      "SELECT DISTINCT category FROM products ORDER BY category",
+      "SELECT DISTINCT brand FROM products ORDER BY brand",
+      "SELECT product_id, name FROM products ORDER BY product_id",
+      "SELECT customer_id, name FROM customers ORDER BY customer_id",
+      "SELECT pr.promo_id, pr.name, g.name AS region, pr.start_date, pr.end_date, pr.discount_pct FROM promotions pr JOIN regions g ON g.region_id = pr.region_id ORDER BY pr.promo_id",
+      "WITH ledger AS ( SELECT substr(o.order_date, 1, 7) AS month, o.region_id, o.customer_id, l.product_id, l.qty AS units_sold, l.qty * l.list_price AS gross_sales, l.discount_amount AS discounts, l.net_revenue AS line_net_revenue, l.cogs AS line_cogs, 0 AS units_returned, 0.0 AS refunds, 0.0 AS cogs_reversed FROM order_lines l JOIN orders o ON o.order_id = l.order_id UNION ALL SELECT substr(r.return_date, 1, 7), o.region_id, o.customer_id, l.product_id, 0, 0.0, 0.0, 0.0, 0.0, r.qty, r.refund_amount, r.cogs_reversed FROM returns r JOIN order_lines l ON l.order_id = r.order_id AND l.line_no = r.line_no JOIN orders o ON o.order_id = r.order_id ) SELECT SUM(units_sold) AS units_sold, SUM(gross_sales) AS gross_sales, SUM(discounts) AS discounts, SUM(line_net_revenue) AS line_net_revenue, SUM(line_cogs) AS line_cogs, SUM(units_returned) AS units_returned, SUM(refunds) AS refunds, SUM(cogs_reversed) AS cogs_reversed FROM ledger JOIN regions g ON g.region_id = ledger.region_id JOIN customers c ON c.customer_id = ledger.customer_id JOIN products p ON p.product_id = ledger.product_id WHERE ledger.month BETWEEN '2026-09' AND '2026-09' AND g.name IN ('North')"
+    ],
+    "run_status": "ok"
+  },
+  "events": [
+    {
+      "t": 1.101,
+      "kind": "llm_call",
+      "node": "gate",
+      "model": "groq:openai/gpt-oss-120b",
+      "ms": 862,
+      "status": "ok",
+      "input_tokens": 1589,
+      "output_tokens": 119,
+      "tool_calls": [
+        "QuestionFrame"
+      ]
+    },
+    {
+      "t": 1.103,
+      "kind": "gate",
+      "source": "model",
+      "frame": {
+        "intent": "value",
+        "measures": [
+          "gross_margin_pct"
+        ],
+        "periods": [
+          "September 2026"
+        ],
+        "region": "North"
+      },
+      "early_exit": null,
+      "periods": [
+        "September 2026"
+      ]
+    },
+    {
+      "t": 1.103,
+      "kind": "plan",
+      "steps": [
+        {
+          "specialist": "metrics",
+          "calls": [
+            {
+              "tool": "get_metric",
+              "measure": "gross_margin_pct",
+              "period": "September 2026",
+              "region": "North"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "t": 2.143,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 831,
+      "status": "ok",
+      "input_tokens": 2260,
+      "output_tokens": 37,
+      "tool_calls": [
+        "get_metric"
+      ]
+    },
+    {
+      "t": 2.341,
+      "kind": "tool_call",
+      "specialist": "metrics",
+      "tool": "get_metric",
+      "args": {
+        "region": "North",
+        "period": "September 2026",
+        "measure": "gross_margin_pct"
+      },
+      "ok": true,
+      "error": null,
+      "queries": 1
+    },
+    {
+      "t": 7.549,
+      "kind": "llm_call",
+      "node": "metrics",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 5205,
+      "status": "ok",
+      "input_tokens": 2593,
+      "output_tokens": 19,
+      "tool_calls": []
+    },
+    {
+      "t": 7.553,
+      "kind": "specialist",
+      "specialist": "metrics",
+      "source": "model",
+      "summary": "North gross margin percentage for September 2026 is 34.55%."
+    },
+    {
+      "t": 7.553,
+      "kind": "verify",
+      "problems": {},
+      "retry": []
+    },
+    {
+      "t": 10.964,
+      "kind": "llm_call",
+      "node": "write_answer",
+      "model": "google_genai:gemini-3.5-flash-lite",
+      "ms": 3222,
+      "status": "ok",
+      "input_tokens": 640,
+      "output_tokens": 23,
+      "tool_calls": []
+    },
+    {
+      "t": 10.968,
+      "kind": "answer_check",
+      "attempt": 1,
+      "problems": [],
+      "rejected_text": null
+    },
+    {
+      "t": 10.968,
+      "kind": "schema_check",
+      "problems": []
+    },
+    {
+      "t": 10.98,
+      "kind": "saved",
+      "report": "mock_system/report_store/UC2-T02.md"
+    }
+  ]
+}
