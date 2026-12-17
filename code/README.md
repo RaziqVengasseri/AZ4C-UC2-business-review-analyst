@@ -5,6 +5,15 @@ that add up, the queries behind them, and citations; then, once the finance cont
 files the answer in `mock_system/report_store/`. Use case 2 of the AZ4C pack (Associate track:
 Part A, plus the Part B approval step).
 
+## Architecture
+
+![The whole system: the chat page and the command line, the LangGraph pipeline, the models, the tools, the read-only data pack and the outputs](docs/architecture-overview.png)
+
+![The path of one question: gate, plan, specialists, verify, write answer, approval and save, with the side paths](docs/question-flow.png)
+
+The same pipeline in detail, with each agent's tools and every check (the SVG sources of all three
+images are next to them in `docs/`):
+
 ![How one question is answered](docs/uc2-architecture.png)
 
 ## Set up and run
